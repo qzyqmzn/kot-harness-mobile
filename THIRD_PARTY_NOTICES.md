@@ -10,7 +10,7 @@ KotHarness 本仓库代码以 **MIT** 许可开源（见根目录 `LICENSE`）�
 ## 运行时依赖
 
 - **Kotlin / kotlinx.coroutines / kotlinx.serialization** — Apache-2.0
-- **Koog（ai.koog:koog-agents 1.4.0）** — Apache-2.0
+- **Koog（ai.koog:koog-agents 1.4.0）** — Apache-2.0；仅使用其 OpenAI 兼容 HTTP 客户端、流式帧、消息/工具 schema 类型与模型定义，**Agent 循环、工具调度、上下文压缩与恢复均为 KotHarness 自研，不使用 Koog `AIAgent`**。
 - **AndroidX / Jetpack Compose / Material 3 / Activity / Lifecycle / Security Crypto** — Apache-2.0
 - **Ktor client** — Apache-2.0
 - **Apache Commons Compress** — Apache-2.0

@@ -96,7 +96,7 @@ jobs:
           body: |
             ## KotHarness ${{ env.RELEASE_TAG }}
 
-            Android 本机 Agent Harness（Kotlin + Koog + 内置 Ubuntu 24.04 PRoot）。
+            Android 本机 Agent Harness（Kotlin 原生自研 Agent 循环 + 内置 Ubuntu 24.04 PRoot）。
 
             ### 下载
             - `KotHarness-${{ env.RELEASE_TAG }}-arm64.apk` — 真机（arm64-v8a，绝大多数 Android 手机）

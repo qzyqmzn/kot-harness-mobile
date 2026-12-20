@@ -1,6 +1,6 @@
 # KotHarness 设计：对齐 OpenCode + dsh 本机能力
 
-> 目标：手机端（Kotlin + Koog），本机引擎，不做远程/语音/桌宠/市场。
+> 目标：手机端（Kotlin 原生自研 Agent 循环；Koog 1.4.0 仅作 LLM 客户端/消息 schema 传输层，不使用其 `AIAgent`），本机引擎，不做远程/语音/桌宠/市场。
 > Agent 内核设计参考 OpenCode（工具语义、权限、会话/消息模型），产品形态参考 dsh-Go 的"本机作为 agent"部分。
 
 ## 1. Layer map
@@ -72,7 +72,7 @@
 | `packages/core/src/tool/plugin/edit.ts`、`write.ts`、`read.ts`、`glob.ts`、`grep.ts`、`shell.ts` | `FileTools.kt` / `ShellTools.kt` 描述 | read 行号说明/offset/limit 分页，edit 唯一匹配与 replaceAll，write 缺省建父目录，shell 引号提示等 |
 | `packages/core/src/session/compaction.ts` | `core/.../prompt/Compaction.kt` + `HistoryWindow.kt` + `PhoneAgent.runText` | LLM 自动压缩（ceiling 公式、保留 15k、模板 NUDGE、SHRINK_STEPS），确定性 `HistoryWindow.fit` 仅作最终兜底 |
 | OpenCode 的 `x-opencode-session` 路由头 | `PhoneAgent.build(cfg, sessionId)` | 同一会话的所有轮次复用同一个 session header，不再每轮随机 UUID |
-| `packages/core/src/session/runner/step.ts` | Koog `AIAgent` 循环 | “一步 = 一次 LLM 调用 + 并行工具执行 + 结果回填”由 Koog 承担，`maxIterations` 对应步数上限（默认 100，可配到 200） |
+| `packages/core/src/session/runner/step.ts` | `PhoneAgent.runText`（自研流式循环） | “一步 = 一次流式 LLM 调用 + 并行工具执行 + 结果回填”由自研循环承担；`executor.executeStreaming` 仅做单次模型调用，步数上限默认 100（可配到 200）。早期版本曾用 Koog `AIAgent`，现已移除 |
 | `packages/core/src/permission/policy.ts` | `Approvals` | allow（只读）/ ask（写、执行）/ deny（危险命令、越界路径）；ask fail-closed |
 
 还没照搬（后续按需）：溢出错误后的定向恢复（recoverOverflow/recoverMedia/TrimMedia）、后台预摘要（precompute）、`question` 工具、子 agent、MCP/skills、token 级流式、权限规则按 action+resource 通配（目前「始终允许」按工具名持久化）。

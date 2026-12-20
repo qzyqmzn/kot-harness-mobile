@@ -7,7 +7,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-4f46e5.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3ddc84.svg)](#下载安装)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2.20-7f52ff.svg)](https://kotlinlang.org)
-[![Koog](https://img.shields.io/badge/Engine-Koog%201.4.0-orange.svg)](https://github.com/JetBrains/koog)
+[![Engine](https://img.shields.io/badge/Engine-Kotlin%20native%20loop-4f46e5.svg)](docs/agent-design.md)
+[![LLM transport](https://img.shields.io/badge/LLM%20transport-Koog%201.4.0%20client-orange.svg)](https://github.com/JetBrains/koog)
 [![Release](https://img.shields.io/github/v/release/qzyqmzn/kot-harness-mobile?color=4f46e5)](https://github.com/qzyqmzn/kot-harness-mobile/releases/latest)
 
 [下载 Release](https://github.com/qzyqmzn/kot-harness-mobile/releases/latest) · [设计文档](docs/agent-design.md) · [更新日志](CHANGELOG.md)
@@ -50,6 +51,7 @@
 - 图片走视觉输入；未知二进制存到工作区 `uploads/`，由 Agent 使用 `run_python` / `linux_bash`（可 apt/pip 装任意工具）继续解析。
 
 ### 模型 Provider
+- **Agent 引擎为 Kotlin 原生自研**：`PhoneAgent.runText` 直接编排流式 LLM 调用、并行工具执行、上下文压缩与恢复；**不使用 Koog 的 `AIAgent` 循环**。Koog 1.4.0 仅作为 OpenAI 兼容 HTTP 客户端、流式帧、消息与工具 schema 的传输层依赖。
 - **DeepSeek 官方 API**（默认）：`https://api.deepseek.com`，内置 `deepseek-flash`（1M 上下文 / 384K 输出 / 视觉 / 思考模式）、`deepseek-v4-pro` 及旧兼容名；支持推理强度（Auto / Off / Low / High / Max）。
 - 内置多个 OpenAI 兼容 Provider（OpenCode Go/Zen、Groq、Cerebras、Together、Moonshot、Z.AI 等），支持 `/models` 拉取与 `models.json` 自定义；API Key 仅保存在 `EncryptedSharedPreferences`。
 
