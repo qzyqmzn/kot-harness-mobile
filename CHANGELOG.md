@@ -7,14 +7,14 @@
 ### Agent 内核
 - 自研流式 Agent 循环：每步一次流式 LLM 调用（`executeStreaming`），工具并行执行，最后一轮禁用工具强制回答。
 - 生成中插话（steer）与排队（queue）：下一步即看到插话；排队消息可撤回或改为插话；支持停止当前并立即发送。
-- OpenCode 式上下文压缩：ceiling 公式、保留 15k token、7 段模板、缺标题 NUDGE 重试、`SHRINK_STEPS` 重试、`<conversation-checkpoint>` user 消息；支持手动 `/compress` 与后台预摘要（precompute）。
+- 自动上下文压缩：ceiling 公式、保留 15k token、7 段模板、缺标题 NUDGE 重试、`SHRINK_STEPS` 重试、`<conversation-checkpoint>` user 消息；支持手动 `/compress` 与后台预摘要（precompute）。
 - 溢出 / 媒体超限恢复：上下文超限自动压缩/裁剪后重试；媒体数量/大小超限自动移除较早图片/附件后重试。
 - 瞬态网络/429/5xx 重试（2s/4s/8s/10s），流式重试重置输出。
 - 工具：`read`（2000 行/50KB 分页、长行截断、二进制拒绝）、`write`、`edit`（唯一匹配/replaceAll）、`patch`（unified diff）、`glob`、`grep`、`list_directory`、`bash`、`linux_bash`、`run_python`、`webfetch`、`websearch`、`question`、`todowrite/todoread`、`read_docx/write_docx/edit_docx`、`read_xlsx/write_xlsx/append_xlsx_row`、`read_pdf`、`skill`、`subagent`、`job_start/job_list/job_output/job_kill`。
 - 工具输出统一 2000 行 / 50KB 上限，超限返回头尾并把全文保存到 `.agent-tmp/tool-output/`（保留 7 天）。
 
 ### Harness 与安全
-- OpenCode 式权限：`action + resource` 通配规则（`*`、`?`、`**/`），默认 → 会话/预设 → managed 危险命令 deny → saved fallback 分层；多资源 deny > ask > allow；saved 规则仅在结果为 ASK 时生效。
+- 分层通配权限：`action + resource` 通配规则（`*`、`?`、`**/`），默认 → 会话/预设 → 受管危险命令 deny → 已保存规则 fallback 分层；多资源 deny > ask > allow；已保存规则仅在结果为 ASK 时生效。
 - 审批卡：拒绝 / 始终允许 / 允许；`read *.env` 等敏感文件也会询问；危险命令（`rm -rf /`、`mkfs`、`reboot`、`dd of=/dev/`）不可绕过。
 - 每对话权限预设：每次询问 / 完全权限 / 只读 Plan；新对话默认权限可配置；Agent 预设（提示词、模型、步数、权限）。
 - 每步消息/工具 part 持久化（`session_steps` + `turn_id`），支撑分叉、截断、中断恢复；支持会话分叉、编辑重发、重新生成、引用追问。
@@ -27,7 +27,7 @@
 
 ### 模型与 Provider
 - 内置 **DeepSeek 官方 API**（`https://api.deepseek.com`）：`deepseek-flash`、`deepseek-v4-pro`、旧名 `deepseek-v4-flash` / `deepseek-v4-flash-vision-exp`。
-- 内置 OpenAI 兼容 provider 列表（OpenCode Go/Zen、Groq、Cerebras、Together、Moonshot、Z.AI 等）及 `models.json` 自定义模型行；支持 `/models` 刷新。
+- 内置多个 OpenAI 兼容 Provider（Groq、Cerebras、Together、Moonshot、Z.AI 等）及 `models.json` 自定义模型行；支持 `/models` 刷新。
 - 推理强度选择（Auto/Off/Low/High/Max），DeepSeek 官方 API 下映射到 `reasoning_effort` / `thinking: disabled`。
 
 ### 界面与产品能力

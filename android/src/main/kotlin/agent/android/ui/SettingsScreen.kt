@@ -392,7 +392,7 @@ fun SettingsScreen(onClose: () -> Unit, vm: AgentViewModel = viewModel()) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        "上下文接近上限时会自动把较早的轮次压缩成摘要（OpenCode 式 compaction）；超出部分的旧对话保留摘要而不是原文。",
+                        "上下文接近上限时会自动把较早的轮次压缩成摘要（自动压缩）；超出部分的旧对话保留摘要而不是原文。",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -418,7 +418,7 @@ fun SettingsScreen(onClose: () -> Unit, vm: AgentViewModel = viewModel()) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        "工作区根目录的 AGENTS.md 也会自动作为项目规范注入系统提示词（OpenCode instructions 机制）。",
+                        "工作区根目录的 AGENTS.md 也会自动作为项目规范注入系统提示词。",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
