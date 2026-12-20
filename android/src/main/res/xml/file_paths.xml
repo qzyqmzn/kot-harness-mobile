@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Workspaces live under files/workspaces/<id>/, images under files/attachments/.
+         Expose the whole app files dir so FileProvider can share any workspace file. -->
+    <files-path name="files" path="." />
+    <cache-path name="cache" path="." />
+</paths>

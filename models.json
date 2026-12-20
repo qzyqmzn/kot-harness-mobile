@@ -1,0 +1,8 @@
+{
+  "notes": "Model rows are yours to fill from each provider's docs (id + context window). opencode/opencode-go rows also need per-model baseUrl (endpoints are per-model on models.dev). Example: {\"id\": \"llama-3.3-70b-versatile\", \"contextLength\": 131072}",
+  "providers": {
+    "groq": [],
+    "together": [],
+    "opencode-go": []
+  }
+}

@@ -1,0 +1,114 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, e.g. v1.0.0'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" >/dev/null
+
+      - name: Prepare version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          case "$TAG" in
+            v*) ;;
+            *) TAG="v$TAG" ;;
+          esac
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=${TAG#v}" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+
+      - name: Configure release signing (optional)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KOTHARNESS_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KOTHARNESS_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KOTHARNESS_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KOTHARNESS_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/kotharness-release.jks"
+            echo "KOTHARNESS_KEYSTORE=$RUNNER_TEMP/kotharness-release.jks" >> "$GITHUB_ENV"
+            echo "KOTHARNESS_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KOTHARNESS_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "KOTHARNESS_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "Using configured release keystore"
+          else
+            echo "No KOTHARNESS_KEYSTORE_BASE64 secret; release APKs fall back to debug signing"
+          fi
+
+      - name: Build release APKs
+        run: |
+          chmod +x gradlew
+          ./gradlew :core:test :android:assembleArm64Release :android:assembleX64Release --console=plain
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p dist
+          cp android/build/outputs/apk/arm64/release/android-arm64-release.apk "dist/KotHarness-${RELEASE_TAG}-arm64.apk"
+          cp android/build/outputs/apk/x64/release/android-x64-release.apk "dist/KotHarness-${RELEASE_TAG}-x64.apk"
+          cd dist
+          sha256sum *.apk > SHA256SUMS.txt
+          ls -lh
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: KotHarness ${{ env.RELEASE_TAG }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          body: |
+            ## KotHarness ${{ env.RELEASE_TAG }}
+
+            Android 本机 Agent Harness（Kotlin + Koog + 内置 Ubuntu 24.04 PRoot）。
+
+            ### 下载
+            - `KotHarness-${{ env.RELEASE_TAG }}-arm64.apk` — 真机（arm64-v8a，绝大多数 Android 手机）
+            - `KotHarness-${{ env.RELEASE_TAG }}-x64.apk` — x86_64 模拟器/设备
+            - `SHA256SUMS.txt` — 校验和
+
+            ### 安装
+            1. 下载对应架构 APK 并允许安装未知来源应用；
+            2. 打开设置 → 模型与供应商，选择 **DeepSeek 官方**（默认 `deepseek-flash` / `deepseek-v4-pro`），填入你的 API Key 并保存；
+            3. 回到聊天开始使用。首次使用 Python/文档解析会在 Ubuntu 内自动安装依赖（约 1 分钟）。
+
+            ### 说明
+            - 系统要求 Android 8.0+（API 26）。
+            - Release 默认使用 debug 签名（若仓库配置了签名 secrets 则由维护者密钥签名）；校验 `SHA256SUMS.txt` 后再安装。
+            - 完整功能列表与更新说明见仓库 [README.md](https://github.com/${{ github.repository }}#readme) 与 [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)。
+          files: |
+            dist/KotHarness-${{ env.RELEASE_TAG }}-arm64.apk
+            dist/KotHarness-${{ env.RELEASE_TAG }}-x64.apk
+            dist/SHA256SUMS.txt

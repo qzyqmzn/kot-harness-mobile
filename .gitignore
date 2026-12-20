@@ -1,0 +1,23 @@
+# Gradle / Kotlin
+.gradle/
+.kotlin/
+build/
+**/build/
+local.properties
+*.iml
+.idea/
+*.log
+wrapper.txt
+build_*.txt
+
+# Local release outputs & signing material (never commit keys)
+dist/
+*.keystore
+*.jks
+*.p12
+*.apk
+*.aab
+
+# OS / editor
+.DS_Store
+Thumbs.db

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Main spark -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M52,30 L57.6,46.4 L74,52 L57.6,57.6 L52,74 L46.4,57.6 L30,52 L46.4,46.4 Z" />
+    <!-- Small trailing spark -->
+    <path
+        android:fillColor="#C7D2FE"
+        android:pathData="M73,28 L75.2,34.8 L82,37 L75.2,39.2 L73,46 L70.8,39.2 L64,37 L70.8,34.8 Z" />
+</vector>
