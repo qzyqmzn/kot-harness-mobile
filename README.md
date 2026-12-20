@@ -100,9 +100,11 @@
 
 ## 从源码构建
 
-环境：JDK 17、Android SDK（compileSdk 35，build-tools 35.0.0）、网络可访问 Maven Central / Google Maven（首次构建会下载依赖）。
+环境：JDK 17、Android SDK（compileSdk 35，build-tools 35.0.0）、Python 3 及 `python-docx openpyxl pypdf xlrd`（`:core:test` 的文档解析集成测试会调用本机 Python）、网络可访问 Maven Central / Google Maven（首次构建会下载依赖）。
 
 ```bash
+python3 -m pip install python-docx openpyxl pypdf xlrd   # 仅跑核心单测需要
+
 # 单元测试
 ./gradlew :core:test
 

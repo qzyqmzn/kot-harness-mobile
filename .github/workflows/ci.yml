@@ -27,6 +27,9 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0" >/dev/null
 
+      - name: Install Python document libraries for core tests
+        run: python3 -m pip install --quiet python-docx openpyxl pypdf xlrd
+
       - name: Unit tests and debug builds
         run: |
           chmod +x gradlew
