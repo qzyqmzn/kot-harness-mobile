@@ -637,7 +637,7 @@ fun ChatScreen(
                     quote = quote,
                     onClearQuote = { quote = null },
                     providerLabel = vm.providerNames[vm.providerId] ?: vm.providerId,
-                    modelLabel = vm.modelId.ifBlank { "选择模型" },
+                    modelLabel = vm.modelId.ifBlank { "未选择模型" },
                     reasoningEffort = reasoningEffort,
                     onModelClick = { showModelDialog = true },
                     onReasoningClick = { showReasoningDialog = true },

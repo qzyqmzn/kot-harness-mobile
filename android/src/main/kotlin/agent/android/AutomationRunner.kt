@@ -5,6 +5,7 @@ import agent.android.data.AgentDatabase
 import agent.android.data.AgentRepository
 import agent.android.data.SettingsStore
 import agent.prompt.AgentMode
+import agent.providers.ApiKeys
 import agent.prompt.Skills
 import agent.tools.ApprovalDecision
 import agent.tools.Approvals
@@ -143,7 +144,7 @@ object AutomationRunner {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    val msg = e.message ?: e.javaClass.simpleName
+                    val msg = ApiKeys.chatError(e)
                     val done = System.currentTimeMillis()
                     repo.addTaskRun(task.id, started, done, "error", msg)
                     repo.updateTaskRun(task.id, started, done + task.intervalMinutes * 60_000L, session.id)

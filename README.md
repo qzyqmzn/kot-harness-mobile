@@ -85,7 +85,7 @@
 ### 模型 Provider
 - **Agent 引擎为 Kotlin 原生自研**：`PhoneAgent.runText` 直接编排流式 LLM 调用、并行工具执行、上下文压缩与恢复；**不使用 Koog 的 `AIAgent` 循环**。Koog 1.4.0 仅作为 OpenAI 兼容 HTTP 客户端、流式帧、消息与工具 schema 的传输层依赖。
 - **DeepSeek 官方 API**（默认）：`https://api.deepseek.com`，内置 `deepseek-flash`（1M 上下文 / 384K 输出 / 视觉 / 思考模式）、`deepseek-v4-pro` 及旧兼容名；支持推理强度（Auto / Off / Low / High / Max）。
-- 内置多个 OpenAI 兼容 Provider（Groq、Cerebras、Together、Moonshot、Z.AI 等），支持 `/models` 拉取与 `models.json` 自定义；API Key 仅保存在 `EncryptedSharedPreferences`，保存/读取/测试连接时自动去掉首尾空格、回车和换行。
+- 内置多个 OpenAI 兼容 Provider（Groq、Cerebras、Together、Moonshot、Z.AI 等），支持 `/models` 拉取与 `models.json` 自定义；API Key 仅保存在 `EncryptedSharedPreferences`，保存/读取/测试连接时自动去除所有空白（含中间换行）、引号与误带的 `Bearer` 前缀；401/403/429/模型不存在/网络错误会转成中文提示并自动脱敏 Key；未选择模型时设置页与发送前都会明确提示。
 
 ### 手机端产品能力
 - 实时过程卡：附件解析、思考 reasoning、工具参数/输出/耗时/失败一屏可见；结束后折叠为「过程 · N 步」可展开查看，支持「翻译思考」。

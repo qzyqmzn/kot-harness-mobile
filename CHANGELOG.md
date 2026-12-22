@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.0.2 — 2026-12-22
+
+### API Key 与错误提示
+- 新增 `ApiKeys`（core，纯 Kotlin）：`normalize` 删除 Key 中全部空白（包括粘贴换行）、首尾引号/反引号与误带的 `Bearer` 前缀；`cleanupNotice` 在 UI 显示「已自动清理」；`formatHint` 校验空 Key / 中文全角等非法字符；`redact` 脱敏 Key/Token/口令；`explain` 将 401/403/429/400/模型不存在/404/网络失败/非法 Header 转成中文说明。
+- 设置页「测试连接 / 拉取模型」与模型列表底部「拉取模型列表」共用 `runRefresh()`：先规范化、校验并展示清理提示；测试连接失败时显示明确原因而不是原始 HTTP Header 报错。
+- 聊天与自动化任务的模型异常经 `ApiKeys.chatError` 映射并脱敏，避免泄露 Key；`ProviderRegistry` 在 `newClient` / `refreshModels` 内部再次规范化 Key。
+- 未选择模型提示：设置页模型区红色提示「未选择模型」并阻止保存；聊天发送前直接 Toast 提示且不落库；输入栏模型名显示「未选择模型」。
+- `:core:test` 新增 6 个 `ApiKeysTest` 用例，共 **81 个用例全过**。
+
 ## v1.0.1 — 2026-12-22
 
 ### 自动化任务后台调度

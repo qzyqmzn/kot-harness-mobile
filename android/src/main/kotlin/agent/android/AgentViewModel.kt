@@ -26,6 +26,7 @@ import agent.media.DocumentText
 import agent.media.Mime
 import agent.media.Upload
 import agent.media.fromBytes
+import agent.providers.ApiKeys
 import agent.prompt.AgentMode
 import agent.prompt.ChatTurn
 import agent.prompt.Compaction
@@ -618,7 +619,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         settings.systemPrompt = system
         settings.temperature = temp
         settings.maxIterations = maxIter
-        val cleanKey = key.trim()
+        val cleanKey = ApiKeys.normalize(key)
         if (cleanKey.isNotEmpty()) settings.setApiKey(cleanProvider, cleanKey)
         loadModels()
     }
@@ -631,14 +632,14 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             _refreshing.value = true
             val message: Pair<Boolean, String> = try {
-                val key = keyOverride.trim().ifBlank { settings.getApiKey(provider).orEmpty() }.trim()
-                if (key.isBlank()) throw IllegalStateException("先保存 API Key 再拉取")
+                val key = ApiKeys.normalize(keyOverride.ifBlank { settings.getApiKey(provider).orEmpty() })
+                ApiKeys.formatHint(key)?.let { throw IllegalArgumentException(it) }
                 val merged = engine.refreshModels(provider, key)
                 if (provider == providerId) _models.value = merged
                 true to "连接成功，共 ${merged.size} 个模型"
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                false to (e.message ?: e.toString())
+                false to ApiKeys.friendlyError(provider, e)
             } finally {
                 _refreshing.value = false
             }
@@ -721,10 +722,13 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         val preset = session?.preset?.let { id -> repo.presets().firstOrNull { it.id == id } }
         val prov = (preset?.providerId?.takeIf { it.isNotBlank() } ?: providerId).trim()
         val mod = (preset?.modelId?.takeIf { it.isNotBlank() } ?: modelId).trim()
-        val key = (settings.getApiKey(prov)?.takeIf { it.isNotBlank() }
-            ?: apiKey.trim().ifBlank { settings.getApiKey(providerId).orEmpty() }).trim()
+        val key = ApiKeys.normalize(
+            settings.getApiKey(prov)?.takeIf { it.isNotBlank() }
+                ?: apiKey.ifBlank { settings.getApiKey(providerId).orEmpty() }
+        )
         if (key.isBlank()) throw IllegalStateException("先在设置里填写 $prov 的 API Key")
-        if (mod.isBlank()) throw IllegalStateException("先在设置里选择模型")
+        ApiKeys.formatHint(key)?.let { throw IllegalStateException(it) }
+        if (mod.isBlank()) throw IllegalStateException("未选择模型：请点输入栏模型名，或到「设置 → 模型与供应商」选择/填写模型 id")
         return ResolvedConfig(
             providerId = prov,
             modelId = mod,
@@ -830,6 +834,13 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         val prompt = expanded.ifBlank { "请看这些附件" }
         if (currentSession == null || currentSession?.workspaceId != _currentWorkspaceId.value) newChat()
         val session = currentSession ?: return
+        // Clear prompt before persisting a message that could never be sent.
+        val presetModel = session.preset?.let { id -> repo.presets().firstOrNull { it.id == id }?.modelId }
+            ?.takeIf { it.isNotBlank() }
+        if (modelId.isBlank() && presetModel == null) {
+            emitEvent("未选择模型：请点输入栏的模型名称，或到「设置 → 模型与供应商」选择/填写模型 id")
+            return
+        }
         val sessionId = session.id
         val mode = effectiveMode()
         val activeWorkspaceDir = workspaceDir()
@@ -1119,7 +1130,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } catch (e: Exception) {
                 cancelled = e is CancellationException
-                val msg = if (cancelled) "已停止" else (e.message ?: e.toString()).take(2000)
+                val msg = if (cancelled) "已停止" else ApiKeys.chatError(e).take(2000)
                 val errorId = runCatching { repo.addMessage(sessionId, "error", msg, turnId = turnId) }.getOrDefault(0L)
                 withContext(Dispatchers.Main) {
                     _items.value = _items.value + ChatItem(errorId, "error", msg)

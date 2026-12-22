@@ -81,6 +81,7 @@ class ProviderRegistry(
     ): PiCompatClient {
         val baseUrl = modelEntry?.baseUrl?.ifBlank { null } ?: spec.baseUrl.ifBlank { null }
             ?: error("provider '${spec.id}' has no endpoint configured")
+        val cleanKey = ApiKeys.normalize(apiKey)
         val headers = if (spec.sessionHeader != null && sessionId != null) {
             mapOf(spec.sessionHeader to sessionId)
         } else {
@@ -89,7 +90,7 @@ class ProviderRegistry(
         val catalog = listModels(spec.id).mapNotNull { modelFor(spec.id, it) }
         return PiCompatClient(
             spec = spec,
-            apiKey = apiKey,
+            apiKey = cleanKey,
             httpClientFactory = httpClientFactory(),
             catalog = catalog,
             baseUrlOverride = baseUrl,
@@ -107,12 +108,14 @@ class ProviderRegistry(
         val base = spec.baseUrl.ifBlank {
             throw IllegalStateException("provider '${spec.id}' has no endpoint to refresh")
         }
+        val key = ApiKeys.normalize(apiKey)
+        if (key.isEmpty()) throw IllegalArgumentException("请先填写 API Key")
         val body = try {
             val conn = URI("$base/models").toURL().openConnection() as HttpURLConnection
             conn.connectTimeout = 30_000
             conn.readTimeout = 30_000
             conn.requestMethod = "GET"
-            conn.setRequestProperty("Authorization", "Bearer $apiKey")
+            conn.setRequestProperty("Authorization", "Bearer $key")
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() }

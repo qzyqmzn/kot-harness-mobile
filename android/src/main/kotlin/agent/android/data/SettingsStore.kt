@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import agent.providers.ApiKeys
 
 /**
  * Plain prefs for non-secrets; EncryptedSharedPreferences for API keys
@@ -83,13 +84,13 @@ class SettingsStore(context: Context) {
         get() = prefs.getFloat("fontScale", 1f).coerceIn(0.8f, 1.5f)
         set(v) = prefs.edit().putFloat("fontScale", v.coerceIn(0.8f, 1.5f)).apply()
 
-    /** API keys copied from consoles often carry leading/trailing spaces or newlines. */
+    /** API keys copied from consoles often carry spaces/newlines, quotes or a Bearer prefix. */
     fun getApiKey(providerId: String): String? =
-        secrets.getString("key_${providerId.trim()}", null)?.trim()?.takeIf { it.isNotEmpty() }
+        secrets.getString("key_${providerId.trim()}", null)?.let { ApiKeys.normalize(it) }?.takeIf { it.isNotEmpty() }
 
     fun setApiKey(providerId: String, key: String) {
         val id = "key_${providerId.trim()}"
-        val clean = key.trim()
+        val clean = ApiKeys.normalize(key)
         if (clean.isEmpty()) secrets.edit().remove(id).apply()
         else secrets.edit().putString(id, clean).apply()
     }

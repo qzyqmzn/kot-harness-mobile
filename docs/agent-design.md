@@ -129,7 +129,7 @@ android/                   Android App（Jetpack Compose + Material 3）
 - **通知**：完成、出错、等待审批、等待回答四类，带 `EXTRA_OPEN_SESSION` 点击直达会话，锁屏隐藏敏感内容。
 
 - **备份与恢复**：`exportBackup()` 先 `PRAGMA wal_checkpoint(FULL)`，再把 `agent.db`、`workspaces/`（排除 `.agent-tmp`）与 `attachments/` 打成 ZIP。`BackupRestore` 恢复时先解压到 cache 暂存区并校验：拒绝越界/绝对路径与非法归档条目、限制条目数与总大小（防 zip 炸弹）、检查 SQLite 文件头、必要表（workspaces/sessions/messages）、`user_version` 范围与 `PRAGMA quick_check`；全部通过后经确认关闭数据库与前台服务，替换数据库、工作区和附件目录，重启 `MainActivity`（清空任务栈）让 ViewModel 重新加载。恢复不覆盖 API Key、外观等 SharedPreferences。
-- **模型与 Provider**：内置 DeepSeek 官方 API（`deepseek-flash` / `deepseek-v4-pro` 等）与多种 OpenAI 兼容服务；API Key 使用 `EncryptedSharedPreferences` 保存，读取/保存/测试连接/构造请求时统一 `trim()`，避免粘贴文本首尾的空格、回车与换行导致 401/连接失败；模型 id 同样做 trim。
+- **模型与 Provider**：内置 DeepSeek 官方 API（`deepseek-flash` / `deepseek-v4-pro` 等）与多种 OpenAI 兼容服务；API Key 使用 `EncryptedSharedPreferences` 保存，保存/读取/测试连接/构造请求时通过 `ApiKeys.normalize` 去除全部空白（含粘贴带入的中间换行）、首尾引号与误带的 `Bearer` 前缀，并在 UI 显示「已自动清理」提示；模型 id / Provider 做 trim。`ApiKeys.friendlyError / chatError` 把 401/403/429/400/模型不存在/网络失败/非法 Header 映射为可操作的中文提示，错误文本经 `ApiKeys.redact` 脱敏，绝不回显 Key。未选择模型时：设置页模型区有红色提示、保存设置被拦截并提示，聊天发送前直接 Toast 提示且不会把无法发送的消息写入数据库，输入栏显示「未选择模型」。
 
 ## 10. 构建、测试与发版
 

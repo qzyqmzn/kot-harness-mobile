@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import agent.android.AgentViewModel
+import agent.providers.ApiKeys
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,6 +84,7 @@ fun SettingsScreen(onClose: () -> Unit, vm: AgentViewModel = viewModel()) {
     var modelQuery by remember { mutableStateOf("") }
     var saved by remember { mutableStateOf(vm.loadApiKeyHint()) }
     var savedMsg by remember { mutableStateOf("") }
+    var savedMsgError by remember { mutableStateOf(false) }
     var testMsg by remember { mutableStateOf("") }
     var testOk by remember { mutableStateOf(true) }
     var confirmClearChats by remember { mutableStateOf(false) }
@@ -95,6 +97,24 @@ fun SettingsScreen(onClose: () -> Unit, vm: AgentViewModel = viewModel()) {
     val models by vm.models.collectAsState()
     val refreshing by vm.refreshing.collectAsState()
     val rules by vm.alwaysAllowed.collectAsState()
+
+    // Shared by the main button and the model sheet's "拉取模型列表":
+    // sanitize the pasted key, validate it and always show a readable reason.
+    fun runRefresh() {
+        val cleaned = ApiKeys.normalize(apiKey)
+        val notice = if (apiKey.isNotBlank() && cleaned != apiKey) "（已自动清理 Key 中的空格/换行/Bearer 前缀）" else ""
+        val bad = if (cleaned.isBlank() && !saved) "请先填写 API Key" else ApiKeys.formatHint(cleaned)
+        if (bad != null) {
+            testOk = false
+            testMsg = "✗ $bad$notice"
+            return
+        }
+        testMsg = ""
+        vm.refreshModels(provider, cleaned) { ok, msg ->
+            testOk = ok
+            testMsg = (if (ok) "✓ " else "✗ ") + msg + notice
+        }
+    }
 
     if (showProviders) {
         ModalBottomSheet(onDismissRequest = { showProviders = false }) {
@@ -222,10 +242,7 @@ fun SettingsScreen(onClose: () -> Unit, vm: AgentViewModel = viewModel()) {
                 OutlinedButton(
                     onClick = {
                         testMsg = ""
-                        vm.refreshModels(provider, apiKey) { ok, msg ->
-                            testOk = ok
-                            testMsg = msg
-                        }
+                        runRefresh()
                     },
                     enabled = !refreshing,
                     modifier = Modifier.fillMaxWidth(),
@@ -351,6 +368,14 @@ fun SettingsScreen(onClose: () -> Unit, vm: AgentViewModel = viewModel()) {
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    if (model.isBlank()) {
+                        Text(
+                            "未选择模型：请点上方「选择」或填写模型 id；未选择时无法发送消息。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
+                    }
                     OutlinedTextField(
                         value = apiKey,
                         onValueChange = { apiKey = it },
@@ -361,13 +386,7 @@ fun SettingsScreen(onClose: () -> Unit, vm: AgentViewModel = viewModel()) {
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
-                            onClick = {
-                                testMsg = ""
-                                vm.refreshModels(provider, apiKey.trim()) { ok, msg ->
-                                    testOk = ok
-                                    testMsg = (if (ok) "✓ " else "✗ ") + msg
-                                }
-                            },
+                            onClick = { testMsg = ""; runRefresh() },
                             enabled = !refreshing,
                         ) {
                             if (refreshing) {
@@ -385,7 +404,7 @@ fun SettingsScreen(onClose: () -> Unit, vm: AgentViewModel = viewModel()) {
                         )
                     }
                     Text(
-                        "Key 只存本机加密区，从不显示完整值。点最下方「保存设置」后生效。",
+                        "只粘贴 Key 本身（如 sk-… / oc_sk_…，无需 Bearer）；空格、换行与误带的 Bearer 前缀会自动清理。Key 只存本机加密区，从不显示完整值；点最下方「保存设置」后生效。",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -455,19 +474,34 @@ fun SettingsScreen(onClose: () -> Unit, vm: AgentViewModel = viewModel()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button(
                         onClick = {
-                            vm.saveSettings(
-                                provider,
-                                model.trim(),
-                                ctxLen.toLongOrNull() ?: 131072,
-                                systemPrompt,
-                                apiKey.trim(),
-                                temperature,
-                                maxIter.ifBlank { "100" },
-                            )
-                            vm.saveMemory(memory)
-                            apiKey = ""
-                            saved = vm.loadApiKeyHint()
-                            savedMsg = "已保存"
+                            val cleanModel = model.trim()
+                            if (cleanModel.isEmpty()) {
+                                savedMsg = "未选择模型：请先点「选择」或填写模型 id"
+                                savedMsgError = true
+                            } else {
+                                val cleanKey = ApiKeys.normalize(apiKey)
+                                val keyProblem = cleanKey.takeIf { it.isNotEmpty() }?.let { ApiKeys.formatHint(it) }
+                                if (keyProblem != null) {
+                                    savedMsg = "API Key 无效：$keyProblem"
+                                    savedMsgError = true
+                                } else {
+                                    val notice = ApiKeys.cleanupNotice(apiKey)?.let { " · $it" } ?: ""
+                                    vm.saveSettings(
+                                        provider,
+                                        cleanModel,
+                                        ctxLen.toLongOrNull() ?: 131072,
+                                        systemPrompt,
+                                        cleanKey,
+                                        temperature,
+                                        maxIter.ifBlank { "100" },
+                                    )
+                                    vm.saveMemory(memory)
+                                    apiKey = ""
+                                    saved = vm.loadApiKeyHint()
+                                    savedMsg = "已保存$notice"
+                                    savedMsgError = false
+                                }
+                            }
                         },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                     ) { Text("保存设置") }
@@ -475,7 +509,7 @@ fun SettingsScreen(onClose: () -> Unit, vm: AgentViewModel = viewModel()) {
                         Text(
                             savedMsg,
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = if (savedMsgError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(start = 4.dp),
                         )
                     }
