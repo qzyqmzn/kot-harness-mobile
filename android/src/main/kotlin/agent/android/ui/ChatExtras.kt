@@ -797,7 +797,7 @@ fun MessageMenu(
 @Composable
 fun PresetsSettingsSection(vm: AgentViewModel) {
     val presets by vm.presets.collectAsState()
-    val defaultId = remember(presets) { vm.defaultPresetId() }
+    val defaultId by vm.defaultPreset.collectAsState()
     var editing by remember { mutableStateOf<StoredPreset?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -817,6 +817,7 @@ fun PresetsSettingsSection(vm: AgentViewModel) {
             }
         }
     }
+    val activeId by vm.activePresetId.collectAsState()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Agent 预设（新对话默认使用；可指定系统提示、模型、步数、权限）", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         presets.forEach { p ->
@@ -824,25 +825,61 @@ fun PresetsSettingsSection(vm: AgentViewModel) {
                 p.modelId?.takeIf { it.isNotBlank() },
                 p.temperature?.takeIf { it.isNotBlank() }?.let { "温度 $it" },
                 p.sampling.summary().takeIf { it.isNotBlank() },
-                p.permissions,
+                when (p.permissions) { "auto" -> "完全权限"; "plan" -> "只读 Plan"; else -> "每次询问" },
                 "${p.maxIterations ?: 100} 步",
             ).joinToString(" · ")
+            val isActive = p.id == activeId
             Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).clickable { editing = p }) {
-                        Text(p.name + if (p.id == defaultId) " · 默认" else "", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-                        Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 9.dp, bottom = 4.dp)) {
+                    Column(Modifier.fillMaxWidth().clickable { editing = p }) {
+                        Text(
+                            p.name + listOfNotNull(
+                                "默认".takeIf { p.id == defaultId },
+                                "当前对话".takeIf { isActive },
+                            ).joinToString("") { " · $it" },
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (meta.isNotBlank()) {
+                            Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
-                    TextButton(onClick = {
-                        val ok = vm.applyPresetToCurrent(p.id)
-                        Toast.makeText(
-                            context,
-                            if (ok) "已应用到当前对话：${p.name}" else "没有打开的对话，可先设为默认",
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }) { Text("应用") }
-                    TextButton(onClick = { vm.setDefaultPreset(if (p.id == defaultId) null else p.id) }) { Text(if (p.id == defaultId) "取消默认" else "设为默认") }
-                    TextButton(onClick = { vm.deletePreset(p.id) }) { Text("删", color = MaterialTheme.colorScheme.error) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            onClick = {
+                                val ok = vm.applyPresetToCurrent(if (isActive) null else p.id)
+                                Toast.makeText(
+                                    context,
+                                    when {
+                                        !ok -> "没有打开的对话，可先设为默认"
+                                        isActive -> "已取消当前对话预设"
+                                        else -> "已应用到当前对话：${p.name}"
+                                    },
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                        ) { Text(if (isActive) "取消应用" else "应用") }
+                        TextButton(
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            onClick = { vm.setDefaultPreset(if (p.id == defaultId) null else p.id) },
+                        ) { Text(if (p.id == defaultId) "取消默认" else "设为默认") }
+                        TextButton(
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            onClick = { editing = p },
+                        ) { Text("编辑") }
+                        TextButton(
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            onClick = { vm.deletePreset(p.id) },
+                        ) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                    }
                 }
             }
         }

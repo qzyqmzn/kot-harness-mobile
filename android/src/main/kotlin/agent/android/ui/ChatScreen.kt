@@ -899,7 +899,7 @@ private fun SessionDrawer(
     var showFolderDialog by remember { mutableStateOf(false) }
     var moveTarget by remember { mutableStateOf<StoredSession?>(null) }
     var moveSelection by remember { mutableStateOf(false) }
-    val searchResults by produceState(sessions, query) {
+    val searchResults by produceState<List<StoredSession>>(initialValue = sessions, sessions, query) {
         value = if (query.isBlank()) sessions else withContext(Dispatchers.IO) { vm.searchSessions(query) }
     }
     val shownSessions = searchResults.filter { s ->

@@ -244,6 +244,14 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     private val _presets = MutableStateFlow<List<StoredPreset>>(emptyList())
     val presets: StateFlow<List<StoredPreset>> = _presets.asStateFlow()
 
+    /** Preset id currently applied to the open conversation (null = none). */
+    private val _activePresetId = MutableStateFlow<String?>(null)
+    val activePresetId: StateFlow<String?> = _activePresetId.asStateFlow()
+
+    /** Preset id used automatically for new conversations. */
+    private val _defaultPreset = MutableStateFlow<String?>(null)
+    val defaultPreset: StateFlow<String?> = _defaultPreset.asStateFlow()
+
     private val _skills = MutableStateFlow<List<SkillInfo>>(emptyList())
     val skills: StateFlow<List<SkillInfo>> = _skills.asStateFlow()
 
@@ -467,6 +475,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun refreshSessions() {
         _sessions.value = repo.listSessions()
+        _activePresetId.value = currentSession?.preset
     }
 
     private fun refreshFolders() {
@@ -475,6 +484,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun refreshPresets() {
         _presets.value = repo.presets()
+        _defaultPreset.value = repo.defaultPresetId()
     }
 
     fun refreshSkills() {
@@ -529,6 +539,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         currentSession = created
+        _activePresetId.value = created.preset
         currentHasMessages = false
         _todos.value = emptyList()
         _mode.value = AgentMode.BUILD
@@ -548,6 +559,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         if (activeTurnSessionId != id) recoverInterrupted(id)
         val msgs = repo.messages(id)
         currentSession = s
+        _activePresetId.value = s.preset
         currentHasMessages = msgs.isNotEmpty()
         _items.value = msgs.map { ChatItem(it.id, it.role, it.text, it.attachments, it.trace) }
         val loadedTodos = repo.todos(id)
@@ -1741,7 +1753,10 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     fun deletePreset(id: String) {
         repo.deletePreset(id)
         if (repo.defaultPresetId() == id) repo.setDefaultPreset(null)
+        repo.clearPresetReferences(id)
+        if (currentSession?.preset == id) currentSession?.preset = null
         refreshPresets()
+        refreshSessions()
     }
 
     fun setDefaultPreset(id: String?) {
@@ -1755,6 +1770,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     fun applyPresetToCurrent(id: String?): Boolean {
         val s = currentSession ?: return false
         s.preset = id
+        _activePresetId.value = id
         repo.setSessionPreset(s.id, id)
         val p = id?.let { pid -> repo.presets().firstOrNull { it.id == pid } }
         if (p != null) {

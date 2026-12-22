@@ -487,6 +487,11 @@ class AgentRepository(private val db: AgentDatabase) {
         writable.delete("agent_presets", "id = ?", arrayOf(id))
     }
 
+    /** Clears sessions pointing at a preset that is being deleted. */
+    fun clearPresetReferences(id: String) {
+        writable.update("sessions", ContentValues().apply { putNull("preset") }, "preset = ?", arrayOf(id))
+    }
+
     fun setDefaultPreset(id: String?) {
         if (id == null) setValue("default_preset", "") else setValue("default_preset", id)
     }

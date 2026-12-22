@@ -107,11 +107,11 @@ android/                   Android App（Jetpack Compose + Material 3）
 - **输入栏**：单张圆角卡片，上方多行输入，下方 `+` 附件、`Provider / model ⌄`、推理强度 `High ⌄`（Auto / Off / Low / High / Max，DeepSeek 官方映射到 `reasoning_effort` 与 `thinking: disabled`）、停止/发送键；长按发送弹出插话/排队/停止并发送。
 - **`/` 命令面板**：`/new` `/plan` `/model` `/compress` `/permissions` `/export` `/file` `/help` + 工作区技能；`/plan` 切换 Build / Plan 只读模式，Plan 只注册只读工具并切换提示词。
 - **`@` 引用**：工作区文件写入 `@path` 提示；会话引用取最近一条消息为引用块。
-- **抽屉**：工作区 → 对话两级管理；搜索（标题 + 消息内容）、筛选全部/未读/待确认/归档、置顶、归档、自建文件夹、长按多选批量归档/移动/删除；工作区文件、后台任务、自动化任务、终端、设置入口。会话行右侧「对话操作」与消息右侧「消息操作」共用 `DotsMenuButton`（48dp 触控区、32dp 圆形底、20dp 图标）；会话正文点击区与菜单按钮分离，行尾留 4dp 避开屏幕边缘手势。
+- **抽屉**：工作区 → 对话两级管理；搜索（标题 + 消息内容）、筛选全部/未读/待确认/归档、置顶、归档、自建文件夹、长按多选批量归档/移动/删除；工作区文件、后台任务、自动化任务、终端、设置入口。`produceState<List<StoredSession>>(initialValue = sessions, sessions, query)` 以会话列表为 key，归档/置顶/重命名/移动等操作后抽屉与计数即时刷新。会话行右侧「对话操作」与消息右侧「消息操作」共用 `DotsMenuButton`（48dp 触控区、32dp 圆形底、20dp 图标）；会话正文点击区与菜单按钮分离，行尾留 4dp 避开屏幕边缘手势。
 - **对话详情页**：轨迹 / 文件 / 进度 / 上下文 / 子代理 五个标签。
 - **工作区文件页**：预览文本、文档提取结果与图片；用其他应用打开（`ACTION_VIEW` + `FileProvider` + `ClipData`）、分享、保存到下载、删除。
 - **其它**：附件支持相册多选、拍照、文件；图片缩略图与全屏查看，可保存到相册；导出会话 ZIP、数据备份 ZIP、复制诊断信息；4 套主题色、4 档字号；系统分享进来（文本/图片/文件）新建对话并预填；桌面快捷方式与快速设置磁贴；完成/出错/待确认/待回答通知（直达会话，锁屏隐藏内容）。
-- **Agent 预设**：设置页可新建/编辑/删除、设为新对话默认、应用到当前对话。支持导入 SillyTavern Chat Completion 预设 JSON（`SillyTavernPresetParser`）：按 `prompt_order`（全局 dummy 100000 优先，导出格式的直接 `prompt_order` 列表也支持）取启用且非 marker 的 prompt 内容合并为系统提示，`prompts` 条目缺失顺序时按数组顺序回退，根级 `system_prompt` 前置合并；`temperature`（兼容 `temp`）、`top_p`、`top_k`、`frequency_penalty`、`presence_penalty`、`openai_max_tokens`/`max_tokens`、`openai_max_context` 以数字或数字字符串读取。marker（charDescription/scenario/worldInfo/dialogueExamples/chatHistory 等）不导入；`{{char}}` 等酒馆宏按原文保留并提示；导入只创建普通 Agent 预设，不内置任何破限或越狱模板。编辑弹窗可调整温度、`top_p`、`max_tokens`。
+- **Agent 预设**：设置页可新建/编辑/删除、设为新对话默认、应用到当前对话（再次点击「取消应用」清除）；卡片独立一行放操作按钮，并显示「默认」「当前对话」标记；`defaultPreset` / `activePresetId` StateFlow 保证默认与当前对话状态即时刷新，删除预设会清理所有会话引用。支持导入 SillyTavern Chat Completion 预设 JSON（`SillyTavernPresetParser`）：按 `prompt_order`（全局 dummy 100000 优先，导出格式的直接 `prompt_order` 列表也支持）取启用且非 marker 的 prompt 内容合并为系统提示，`prompts` 条目缺失顺序时按数组顺序回退，根级 `system_prompt` 前置合并；`temperature`（兼容 `temp`）、`top_p`、`top_k`、`frequency_penalty`、`presence_penalty`、`openai_max_tokens`/`max_tokens`、`openai_max_context` 以数字或数字字符串读取。marker（charDescription/scenario/worldInfo/dialogueExamples/chatHistory 等）不导入；`{{char}}` 等酒馆宏按原文保留并提示；导入只创建普通 Agent 预设，不内置任何破限或越狱模板。编辑弹窗可调整温度、`top_p`、`max_tokens`。
 
 ## 8. 模型与 Provider
 
