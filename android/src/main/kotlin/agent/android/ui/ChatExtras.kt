@@ -2,8 +2,13 @@
 
 package agent.android.ui
 
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -775,24 +780,66 @@ fun PresetsSettingsSection(vm: AgentViewModel) {
     val presets by vm.presets.collectAsState()
     val defaultId = remember(presets) { vm.defaultPresetId() }
     var editing by remember { mutableStateOf<StoredPreset?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val (ok, msg) = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val fileName = pickerDisplayName(context, uri)
+                        val text = readPickerText(context, uri)
+                        vm.importSillyTavernPreset(text, fileName)
+                    }.getOrElse { e ->
+                        false to ("导入失败：" + (e.message ?: "无法读取所选文件"))
+                    }
+                }
+                Toast.makeText(context, msg, if (ok) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Agent 预设（新对话默认使用；可指定系统提示、模型、步数、权限）", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         presets.forEach { p ->
+            val meta = listOfNotNull(
+                p.modelId?.takeIf { it.isNotBlank() },
+                p.temperature?.takeIf { it.isNotBlank() }?.let { "温度 $it" },
+                p.sampling.summary().takeIf { it.isNotBlank() },
+                p.permissions,
+                "${p.maxIterations ?: 100} 步",
+            ).joinToString(" · ")
             Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).clickable { editing = p }) {
                         Text(p.name + if (p.id == defaultId) " · 默认" else "", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-                        Text(listOfNotNull(p.modelId?.takeIf { it.isNotBlank() }, p.permissions, "${p.maxIterations ?: 100} 步").joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    TextButton(onClick = {
+                        val ok = vm.applyPresetToCurrent(p.id)
+                        Toast.makeText(
+                            context,
+                            if (ok) "已应用到当前对话：${p.name}" else "没有打开的对话，可先设为默认",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }) { Text("应用") }
                     TextButton(onClick = { vm.setDefaultPreset(if (p.id == defaultId) null else p.id) }) { Text(if (p.id == defaultId) "取消默认" else "设为默认") }
                     TextButton(onClick = { vm.deletePreset(p.id) }) { Text("删", color = MaterialTheme.colorScheme.error) }
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+        ) {
             OutlinedButton(onClick = { editing = StoredPreset(name = "预设 ${presets.size + 1}") }) { Text("新建预设") }
+            OutlinedButton(onClick = { importPicker.launch(arrayOf("*/*")) }) { Text("导入酒馆 JSON") }
             if (defaultId != null) TextButton(onClick = { vm.setDefaultPreset(null) }) { Text("清除默认") }
         }
+        Text(
+            "导入酒馆 Chat Completion 预设 JSON：启用中的 prompts 作为系统提示，temperature / top_p / max_tokens 等作为生成参数；角色卡、世界书、示例对话等 marker 不导入。App 不内置任何破限或越狱模板。",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
     editing?.let { orig ->
         var name by remember(orig.id) { mutableStateOf(orig.name) }
@@ -800,6 +847,9 @@ fun PresetsSettingsSection(vm: AgentViewModel) {
         var model by remember(orig.id) { mutableStateOf(orig.modelId.orEmpty()) }
         var steps by remember(orig.id) { mutableStateOf((orig.maxIterations ?: 100).toString()) }
         var perms by remember(orig.id) { mutableStateOf(orig.permissions) }
+        var temp by remember(orig.id) { mutableStateOf(orig.temperature.orEmpty()) }
+        var topP by remember(orig.id) { mutableStateOf(orig.sampling.topP?.let { agent.prompt.formatPresetNumber(it) }.orEmpty()) }
+        var maxTokens by remember(orig.id) { mutableStateOf(orig.sampling.maxTokens?.toString().orEmpty()) }
         AlertDialog(
             onDismissRequest = { editing = null },
             title = { Text(if (presets.any { it.id == orig.id }) "编辑预设" else "新建预设") },
@@ -810,6 +860,11 @@ fun PresetsSettingsSection(vm: AgentViewModel) {
                     OutlinedTextField(value = prompt, onValueChange = { prompt = it }, label = { Text("系统提示（空=默认）") }, modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp, max = 180.dp))
                     OutlinedTextField(value = steps, onValueChange = { steps = it.filter { c -> c.isDigit() } }, label = { Text("最大步数") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(value = temp, onValueChange = { temp = it }, label = { Text("温度（可空）") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = topP, onValueChange = { topP = it }, label = { Text("top_p（可空）") }, singleLine = true, modifier = Modifier.weight(1f))
+                    }
+                    OutlinedTextField(value = maxTokens, onValueChange = { maxTokens = it.filter { c -> c.isDigit() } }, label = { Text("max_tokens（可空）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("ask" to "询问", "auto" to "自动", "plan" to "只读").forEach { (v, label) ->
                             FilterChip(selected = perms == v, onClick = { perms = v }, label = { Text(label) })
                         }
@@ -818,11 +873,48 @@ fun PresetsSettingsSection(vm: AgentViewModel) {
             },
             confirmButton = {
                 Button(onClick = {
-                    vm.savePreset(orig.copy(name = name.trim().ifBlank { "预设" }, systemPrompt = prompt, modelId = model.trim().takeIf { it.isNotEmpty() }, maxIterations = steps.toIntOrNull()?.coerceIn(1, 200), permissions = perms))
+                    val cleanTemp = temp.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+                    val cleanTopP = topP.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 && it <= 1.0 }
+                    val cleanMaxTokens = maxTokens.trim().toIntOrNull()?.takeIf { it > 0 }
+                    vm.savePreset(
+                        orig.copy(
+                            name = name.trim().ifBlank { "预设" },
+                            systemPrompt = prompt,
+                            modelId = model.trim().takeIf { it.isNotEmpty() },
+                            maxIterations = steps.toIntOrNull()?.coerceIn(1, 200),
+                            permissions = perms,
+                            temperature = cleanTemp?.let { agent.prompt.formatPresetNumber(it) },
+                            sampling = orig.sampling.copy(topP = cleanTopP, maxTokens = cleanMaxTokens),
+                        )
+                    )
                     editing = null
                 }) { Text("保存") }
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("取消") } },
         )
+    }
+}
+
+private fun pickerDisplayName(context: Context, uri: Uri): String? = runCatching {
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(0) else null
+    }
+}.getOrNull() ?: uri.lastPathSegment
+
+/** Reads up to 4 MB of UTF-8 text (covers BOM); larger files are rejected before parsing. */
+private fun readPickerText(context: Context, uri: Uri, maxBytes: Int = 4 * 1024 * 1024): String {
+    val input = context.contentResolver.openInputStream(uri) ?: error("无法读取所选文件")
+    input.use { stream ->
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(64 * 1024)
+        var total = 0
+        while (true) {
+            val n = stream.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > maxBytes) error("JSON 文件过大（上限 4 MB）")
+            out.write(buf, 0, n)
+        }
+        return out.toString("UTF-8")
     }
 }

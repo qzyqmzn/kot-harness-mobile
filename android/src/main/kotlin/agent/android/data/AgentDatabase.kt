@@ -66,6 +66,13 @@ class AgentDatabase(context: Context) :
             // v5: action + resource permission rules, persisted per-step parts, session turn ids.
             createV5Tables(db)
         }
+        if (oldVersion < 6) {
+            // v6: imported sampling parameters (JSON) for agent presets.
+            try {
+                db.execSQL("ALTER TABLE agent_presets ADD COLUMN sampling_json TEXT NOT NULL DEFAULT ''")
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun createV5Tables(db: SQLiteDatabase) {
@@ -101,7 +108,7 @@ class AgentDatabase(context: Context) :
     }
 
     companion object {
-        const val DB_VERSION = 5
+        const val DB_VERSION = 6
 
         private const val CREATE_WORKSPACES = """
             CREATE TABLE IF NOT EXISTS workspaces (
@@ -193,6 +200,7 @@ class AgentDatabase(context: Context) :
                 temperature TEXT,
                 max_iterations INTEGER,
                 permissions TEXT NOT NULL DEFAULT 'ask',
+                sampling_json TEXT NOT NULL DEFAULT '',
                 created_at INTEGER NOT NULL
             )
         """

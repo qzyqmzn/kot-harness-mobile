@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.3 — 2026-12-22
+
+### 酒馆预设 JSON 导入与 Agent 预设
+- 新增 core `SillyTavernPresetParser` + `PresetSampling`：解析 SillyTavern Chat Completion 预设 JSON，支持 `prompts` + `prompt_order`（`character_id=100000` 优先，兼容直接列表与缺失回退）、根级 `system_prompt`、数字/数字字符串采样参数（`temperature`/`temp`、`top_p`、`top_k`、`frequency_penalty`/`freq_pen`、`presence_penalty`/`presence_pen`、`openai_max_tokens`/`max_tokens`/`max_new_tokens`、`openai_max_context`/`max_context`）；marker 提示（角色卡、世界书、示例对话、聊天历史等）不导入，`{{char}}` 等酒馆宏按原文保留并给出提示；空文件、非法 JSON、非酒馆字段、超大文件均有中文错误说明。
+- 设置页「Agent 预设」新增「导入酒馆 JSON」：系统文件选择器读取 UTF-8/JSON（≤4MB），解析后保存为新预设，Toast 报告系统提示字数与采样参数；同名自动追加 `(2)` 等后缀。预设列表可「应用」到当前对话、设为默认或删除；编辑弹窗可调整名称、模型、系统提示、最大步数、权限、温度、`top_p`、`max_tokens`；列表摘要显示温度与采样参数。App 不内置任何破限或越狱模板。
+- SQLite 升级到 v6：`agent_presets` 新增 `sampling_json`（旧库自动迁移）；`StoredPreset` 携带 `PresetSampling`。`ResolvedConfig` / `PhoneAgent` 把 `top_p`、`frequency_penalty`、`presence_penalty`、`max_tokens` 写入 LLM 请求参数（`top_k` 与上下文仅保存展示，不发送未知字段）。
+- 验证：`:core:test` 新增 8 个 `SillyTavernPresetTest` 用例，共 **89 个用例全过**；模拟器与 vivo 真机均实测选择 JSON 导入成功（`测试酒馆预设`：温度 0.7 / top_p 0.9 / frequency_penalty 0.2 / max_tokens 1024），真机安装 `1.0.3-arm64`；模拟器应用预设到当前对话后请求成功（3.5s，输入 2754 / 输出 79 tokens），随后恢复原会话预设与预设列表。
+
 ## v1.0.2 — 2026-12-22
 
 ### API Key 与错误提示

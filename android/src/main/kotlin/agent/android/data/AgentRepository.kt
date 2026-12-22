@@ -4,7 +4,9 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import agent.prompt.PresetSampling
 import java.io.File
 import java.util.UUID
 
@@ -124,6 +126,7 @@ data class StoredPreset(
     var temperature: String? = null,
     var maxIterations: Int? = null,
     var permissions: String = "ask",
+    val sampling: PresetSampling = PresetSampling(),
     val createdAt: Long = System.currentTimeMillis(),
 )
 
@@ -443,7 +446,7 @@ class AgentRepository(private val db: AgentDatabase) {
     fun presets(): List<StoredPreset> {
         val out = mutableListOf<StoredPreset>()
         readable.rawQuery(
-            "SELECT id, name, description, system_prompt, provider_id, model_id, temperature, max_iterations, permissions, created_at FROM agent_presets ORDER BY created_at ASC",
+            "SELECT id, name, description, system_prompt, provider_id, model_id, temperature, max_iterations, permissions, created_at, sampling_json FROM agent_presets ORDER BY created_at ASC",
             null,
         ).use { c ->
             while (c.moveToNext()) out += StoredPreset(
@@ -455,9 +458,15 @@ class AgentRepository(private val db: AgentDatabase) {
                 maxIterations = if (c.isNull(7)) null else c.getInt(7),
                 permissions = c.getString(8) ?: "ask",
                 createdAt = c.getLong(9),
+                sampling = decodeSampling(if (c.isNull(10)) "" else c.getString(10).orEmpty()),
             )
         }
         return out
+    }
+
+    private fun decodeSampling(raw: String): PresetSampling {
+        if (raw.isBlank()) return PresetSampling()
+        return runCatching { json.decodeFromString<PresetSampling>(raw) }.getOrElse { PresetSampling() }
     }
 
     fun savePreset(p: StoredPreset) {
@@ -468,7 +477,9 @@ class AgentRepository(private val db: AgentDatabase) {
             if (p.modelId == null) putNull("model_id") else put("model_id", p.modelId)
             if (p.temperature == null) putNull("temperature") else put("temperature", p.temperature)
             if (p.maxIterations == null) putNull("max_iterations") else put("max_iterations", p.maxIterations)
-            put("permissions", p.permissions); put("created_at", p.createdAt)
+            put("permissions", p.permissions)
+            put("sampling_json", if (p.sampling.isEmpty()) "" else json.encodeToString(p.sampling))
+            put("created_at", p.createdAt)
         }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 

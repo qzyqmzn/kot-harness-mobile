@@ -31,8 +31,11 @@ import agent.prompt.AgentMode
 import agent.prompt.ChatTurn
 import agent.prompt.Compaction
 import agent.prompt.HistoryWindow
+import agent.prompt.PresetSampling
+import agent.prompt.SillyTavernPresetParser
 import agent.prompt.SkillInfo
 import agent.prompt.Skills
+import agent.prompt.formatPresetNumber
 import agent.tools.ApprovalDecision
 import agent.tools.Approvals
 import agent.tools.FileToolsWorkspace
@@ -737,6 +740,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             systemPrompt = preset?.systemPrompt?.takeIf { it.isNotBlank() } ?: systemPrompt.ifBlank { null },
             workspaceDir = dir,
             temperature = preset?.temperature?.toDoubleOrNull() ?: temperature.toDoubleOrNull(),
+            sampling = preset?.sampling ?: PresetSampling(),
             maxIterations = maxIterOverride
                 ?: preset?.maxIterations?.coerceIn(1, 200)
                 ?: maxIterations.toIntOrNull()?.coerceIn(1, 200) ?: 100,
@@ -1696,6 +1700,44 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         refreshPresets()
     }
 
+    /**
+     * Imports a SillyTavern-format Chat Completion preset JSON as an Agent preset:
+     * enabled prompt blocks become the system prompt, sampling numbers become
+     * preset parameters. No built-in templates are added.
+     * Returns (ok, message) for direct UI feedback.
+     */
+    fun importSillyTavernPreset(jsonText: String, fileName: String?): Pair<Boolean, String> {
+        return try {
+            val parsed = SillyTavernPresetParser.parse(jsonText, fileName)
+            var name = parsed.name
+            val existingNames = _presets.value.map { it.name }.toSet()
+            if (name in existingNames) {
+                var i = 2
+                while ("$name ($i)" in existingNames) i++
+                name = "$name ($i)"
+            }
+            val temperatureText = parsed.temperature?.let { formatPresetNumber(it) }
+            val preset = StoredPreset(
+                name = name,
+                description = "从酒馆预设 JSON 导入" + if (parsed.warnings.isNotEmpty()) "：" + parsed.warnings.joinToString("；") else "",
+                systemPrompt = parsed.systemPrompt,
+                temperature = temperatureText,
+                sampling = parsed.sampling,
+            )
+            repo.savePreset(preset)
+            refreshPresets()
+            val parts = buildList {
+                add("系统提示 ${parsed.systemPrompt.length} 字")
+                temperatureText?.let { add("温度 $it") }
+                parsed.sampling.summary().takeIf { it.isNotBlank() }?.let { add(it) }
+                parsed.warnings.forEach { add("提示：$it") }
+            }
+            true to "已导入预设「$name」（${parts.joinToString("；")}）"
+        } catch (e: Exception) {
+            false to "导入失败：${e.message ?: "无法解析该 JSON"}"
+        }
+    }
+
     fun deletePreset(id: String) {
         repo.deletePreset(id)
         if (repo.defaultPresetId() == id) repo.setDefaultPreset(null)
@@ -1709,8 +1751,9 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 
     fun defaultPresetId(): String? = repo.defaultPresetId()
 
-    fun applyPresetToCurrent(id: String?) {
-        val s = currentSession ?: return
+    /** Applies (or clears, with null) the preset on the open conversation; false when no session is open. */
+    fun applyPresetToCurrent(id: String?): Boolean {
+        val s = currentSession ?: return false
         s.preset = id
         repo.setSessionPreset(s.id, id)
         val p = id?.let { pid -> repo.presets().firstOrNull { it.id == pid } }
@@ -1719,6 +1762,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             repo.setPermMode(s.id, p.permissions)
         }
         refreshSessions()
+        return true
     }
 
     // ---- message actions: regenerate / edit-resend / fork ----

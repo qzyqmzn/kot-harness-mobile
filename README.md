@@ -99,7 +99,8 @@
 - 多标签**终端**、**后台任务**、**自动化任务**（按间隔运行提示词、历史记录、立即运行；App 存活时每 30 秒检查，进程退出后由 WorkManager 后台调度）。
 - 系统集成：其他 App 分享文本/图片/文件进来 → 新对话；桌面快捷方式「新对话」；快速设置磁贴；完成/出错/等待确认/等待回答通知（点击直达会话，锁屏隐藏内容）。
 - 导出与备份：`/export` 会话日志 ZIP、数据备份 ZIP（SQLite + 工作区 + 图片附件）与**一键恢复**（校验归档、路径与 SQLite 完整性后再覆盖，自动重新加载）；复制诊断信息；4 套主题色、4 档字号。
-- 数据全部落本机 SQLite（`agent.db`，v5）：工作区、会话、消息、步骤 parts、用量、待办、权限规则、Agent 预设、自动化任务、长期记忆。
+- **Agent 预设与酒馆 JSON 导入**：设置页「Agent 预设」支持新建/编辑/删除、设为新对话默认、应用到当前对话；可导入 SillyTavern Chat Completion 预设 JSON（`prompts` + `prompt_order` 中启用且非 marker 的 prompt 合并为系统提示，`temperature` / `top_p` / `frequency_penalty` / `presence_penalty` / `max_tokens` 作为生成参数），`{{char}}` 等酒馆宏按原文保留并提示；不导入角色卡、世界书、示例对话等运行时 marker，也不内置任何破限或越狱模板。
+- 数据全部落本机 SQLite（`agent.db`，v6）：工作区、会话、消息、步骤 parts、用量、待办、权限规则、Agent 预设（含导入的采样参数 JSON）、自动化任务、长期记忆。
 
 ---
 

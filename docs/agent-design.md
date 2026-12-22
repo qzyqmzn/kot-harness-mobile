@@ -92,10 +92,10 @@ android/                   Android App（Jetpack Compose + Material 3）
 - 首次 `run_python` 或文档解析时，在 guest 内自动 `apt-get install python3 python3-pip` 并 `pip install --break-system-packages python-docx openpyxl pypdf xlrd`，结果持久化在 rootfs。
 - 终端页面支持多标签、离开页面命令继续运行；前台服务 `AgentRunService` 保持长任务运行并发送进度/完成通知。
 
-## 6. 存储与恢复（SQLite `agent.db` v5）
+## 6. 存储与恢复（SQLite `agent.db` v6）
 
-- 表：`workspaces`、`sessions`（标题、时间、`summary`、`compacted_upto`、`mode`、`workspace_id`、`pinned`、`archived`、`folder_id`、`parent_id`、`unread`、`pending_kind`、`perm_mode`、`goal`、`goal_paused`、`preset`）、`messages`（`trace`、`attachments`、`turn_id`）、`todos`、`session_usage`、`session_steps`、`session_folders`、`agent_presets`、`scheduled_tasks`、`task_runs`、`permission_saved`、`kv`。
-- 旧库自动迁移（v2 → v3 → v4 → v5）；旧 `permission_rules(tool)` 迁移为 `permission_saved(action=tool, resource='*', 'allow')`。
+- 表：`workspaces`、`sessions`（标题、时间、`summary`、`compacted_upto`、`mode`、`workspace_id`、`pinned`、`archived`、`folder_id`、`parent_id`、`unread`、`pending_kind`、`perm_mode`、`goal`、`goal_paused`、`preset`）、`messages`（`trace`、`attachments`、`turn_id`）、`todos`、`session_usage`、`session_steps`、`session_folders`、`agent_presets`（含 `sampling_json`，持久化导入预设的额外采样参数）、`scheduled_tasks`、`task_runs`、`permission_saved`、`kv`。
+- 旧库自动迁移（v2 → v3 → v4 → v5 → v6）；旧 `permission_rules(tool)` 迁移为 `permission_saved(action=tool, resource='*', 'allow')`；v6 为 `agent_presets` 增加 `sampling_json`。
 - **每步持久化**：每个 turn 生成 `turnId`，循环中把 `assistant`（text/reasoning/tokens JSON）、`tool_call`（callId/name/args）、`tool_result`（isError/output）、`note` 实时写入 `session_steps`；分叉会话时复制对应 steps，编辑重发/重新生成截断时同步删除。
 - **中断恢复**：打开会话时检测 `unfinishedTurns`（有 user 消息和步骤但没有最终 assistant/error），补一条“上次任务在运行中被中断（已持久化 N 步）”提示。
 - **过程轨迹**：`TraceStep(kind=think/tool/attach/note, name, callId, detail, status, result, durationMs, ts)` 编码为 JSON 列表存入 `messages.trace`；实时过程卡与历史折叠卡共用同一渲染。
@@ -111,6 +111,7 @@ android/                   Android App（Jetpack Compose + Material 3）
 - **对话详情页**：轨迹 / 文件 / 进度 / 上下文 / 子代理 五个标签。
 - **工作区文件页**：预览文本、文档提取结果与图片；用其他应用打开（`ACTION_VIEW` + `FileProvider` + `ClipData`）、分享、保存到下载、删除。
 - **其它**：附件支持相册多选、拍照、文件；图片缩略图与全屏查看，可保存到相册；导出会话 ZIP、数据备份 ZIP、复制诊断信息；4 套主题色、4 档字号；系统分享进来（文本/图片/文件）新建对话并预填；桌面快捷方式与快速设置磁贴；完成/出错/待确认/待回答通知（直达会话，锁屏隐藏内容）。
+- **Agent 预设**：设置页可新建/编辑/删除、设为新对话默认、应用到当前对话。支持导入 SillyTavern Chat Completion 预设 JSON（`SillyTavernPresetParser`）：按 `prompt_order`（全局 dummy 100000 优先，导出格式的直接 `prompt_order` 列表也支持）取启用且非 marker 的 prompt 内容合并为系统提示，`prompts` 条目缺失顺序时按数组顺序回退，根级 `system_prompt` 前置合并；`temperature`（兼容 `temp`）、`top_p`、`top_k`、`frequency_penalty`、`presence_penalty`、`openai_max_tokens`/`max_tokens`、`openai_max_context` 以数字或数字字符串读取。marker（charDescription/scenario/worldInfo/dialogueExamples/chatHistory 等）不导入；`{{char}}` 等酒馆宏按原文保留并提示；导入只创建普通 Agent 预设，不内置任何破限或越狱模板。编辑弹窗可调整温度、`top_p`、`max_tokens`。
 
 ## 8. 模型与 Provider
 
@@ -119,6 +120,7 @@ android/                   Android App（Jetpack Compose + Material 3）
   - `deepseek-v4-pro`：1M 上下文 / 384K 最大输出 / 思考；
   - 兼容旧名 `deepseek-v4-flash`、`deepseek-v4-flash-vision-exp`。
 - 推理强度：Auto（模型默认）/ Off / Low / High / Max；DeepSeek 官方发送 `reasoning_effort` 或 `thinking: {type: disabled}`，其他 OpenAI 兼容 Provider 忽略该设置。
+- 预设采样参数：`ResolvedConfig.sampling` 携带 `top_p`、`frequency_penalty`、`presence_penalty`、`max_tokens`；`PhoneAgent` 把它们与 DeepSeek 推理参数合并进 `LLMParams`（`max_tokens` 走原生字段，其余经 `additionalProperties` 发送）。`top_k` 与上下文长度只保存展示，不写入请求体，避免 OpenAI 兼容端点因未知字段报错。
 - 其他 OpenAI 兼容 Provider（Groq、Cerebras、Together、Moonshot、Z.AI 等）与 `models.json` 自定义模型行；`ProviderRegistry` 负责模型目录、客户端构造与 `/models` 刷新；API Key 仅保存在本机加密区，读写与测试连接时统一 `trim()`（去掉首尾空格、回车、换行等空白）。
 - Android 端的 Provider 请求基于 Koog 的 `OpenAILLMClient` 传输层；Agent 循环、工具编排、压缩与恢复全部为自研 Kotlin 代码。
 

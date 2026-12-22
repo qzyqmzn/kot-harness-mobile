@@ -14,6 +14,7 @@ import agent.prompt.RetryPolicy
 import agent.prompt.RetryingExecutor
 import agent.prompt.SkillInfo
 import agent.prompt.Skills
+import agent.prompt.PresetSampling
 import agent.providers.ModelEntry
 import agent.providers.PiCompatClient
 import agent.providers.ProviderRegistry
@@ -86,6 +87,8 @@ data class ResolvedConfig(
     val systemPrompt: String?,
     val workspaceDir: File,
     val temperature: Double? = null,
+    /** Extra sampling parameters imported from a SillyTavern-style preset. */
+    val sampling: PresetSampling = PresetSampling(),
     val maxIterations: Int = 100,
     /** OpenCode-style profile: Build can mutate, Plan is read-only. */
     val mode: AgentMode = AgentMode.BUILD,
@@ -449,9 +452,15 @@ class PhoneAgent {
                         else -> {}
                     }
                 }
+                // OpenAI-compatible sampling fields carried by an imported preset.
+                // top_k/context length stay stored only: many OpenAI-compatible
+                // endpoints reject unknown top-level request fields.
+                cfg.sampling.topP?.let { put("top_p", kotlinx.serialization.json.JsonPrimitive(it)) }
+                cfg.sampling.frequencyPenalty?.let { put("frequency_penalty", kotlinx.serialization.json.JsonPrimitive(it)) }
+                cfg.sampling.presencePenalty?.let { put("presence_penalty", kotlinx.serialization.json.JsonPrimitive(it)) }
             }
-            val params = if (extraParams.isEmpty()) LLMParams(temperature = cfg.temperature)
-            else LLMParams(temperature = cfg.temperature, additionalProperties = extraParams)
+            val params = if (extraParams.isEmpty()) LLMParams(temperature = cfg.temperature, maxTokens = cfg.sampling.maxTokens)
+            else LLMParams(temperature = cfg.temperature, maxTokens = cfg.sampling.maxTokens, additionalProperties = extraParams)
 
             var finalAnswer = ""
             var step = 0
