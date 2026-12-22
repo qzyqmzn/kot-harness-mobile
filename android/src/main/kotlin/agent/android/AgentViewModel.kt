@@ -1,6 +1,7 @@
 package agent.android
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -205,7 +206,6 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _scheduledTasks = MutableStateFlow<List<ScheduledTask>>(emptyList())
     val scheduledTasks: StateFlow<List<ScheduledTask>> = _scheduledTasks.asStateFlow()
-    private val scheduledRunning = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     /** Live partial answer text while the model streams. */
     private val _streamText = MutableStateFlow("")
@@ -365,7 +365,9 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         refreshSkills()
         refreshTasks()
         // In-process scheduler: runs due automation tasks while the app process is alive.
+        // WorkManager jobs (AutomationScheduler) take over when the process/activity is gone.
         viewModelScope.launch(Dispatchers.IO) {
+            runCatching { AutomationScheduler.sync(context) }
             while (isActive) {
                 try { runDueTasks() } catch (e: CancellationException) { throw e } catch (_: Exception) { }
                 delay(30_000)
@@ -606,15 +608,18 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         temp: String,
         maxIter: String,
     ) {
-        providerId = provider; modelId = model; systemPrompt = system
+        val cleanProvider = provider.trim()
+        val cleanModel = model.trim()
+        providerId = cleanProvider; modelId = cleanModel; systemPrompt = system
         temperature = temp; maxIterations = maxIter
-        settings.providerId = provider
-        settings.modelId = model
+        settings.providerId = cleanProvider
+        settings.modelId = cleanModel
         settings.contextLength = ctxLen
         settings.systemPrompt = system
         settings.temperature = temp
         settings.maxIterations = maxIter
-        if (key.isNotBlank()) settings.setApiKey(provider, key)
+        val cleanKey = key.trim()
+        if (cleanKey.isNotEmpty()) settings.setApiKey(cleanProvider, cleanKey)
         loadModels()
     }
 
@@ -626,7 +631,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             _refreshing.value = true
             val message: Pair<Boolean, String> = try {
-                val key = keyOverride.ifBlank { settings.getApiKey(provider).orEmpty() }
+                val key = keyOverride.trim().ifBlank { settings.getApiKey(provider).orEmpty() }.trim()
                 if (key.isBlank()) throw IllegalStateException("先保存 API Key 再拉取")
                 val merged = engine.refreshModels(provider, key)
                 if (provider == providerId) _models.value = merged
@@ -714,10 +719,10 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         maxIterOverride: Int? = null,
     ): ResolvedConfig {
         val preset = session?.preset?.let { id -> repo.presets().firstOrNull { it.id == id } }
-        val prov = preset?.providerId?.takeIf { it.isNotBlank() } ?: providerId
-        val mod = preset?.modelId?.takeIf { it.isNotBlank() } ?: modelId
-        val key = settings.getApiKey(prov)?.takeIf { it.isNotBlank() }
-            ?: apiKey.ifBlank { settings.getApiKey(providerId).orEmpty() }
+        val prov = (preset?.providerId?.takeIf { it.isNotBlank() } ?: providerId).trim()
+        val mod = (preset?.modelId?.takeIf { it.isNotBlank() } ?: modelId).trim()
+        val key = (settings.getApiKey(prov)?.takeIf { it.isNotBlank() }
+            ?: apiKey.trim().ifBlank { settings.getApiKey(providerId).orEmpty() }).trim()
         if (key.isBlank()) throw IllegalStateException("先在设置里填写 $prov 的 API Key")
         if (mod.isBlank()) throw IllegalStateException("先在设置里选择模型")
         return ResolvedConfig(
@@ -2010,18 +2015,23 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 
     fun createScheduledTask(name: String, prompt: String, intervalMinutes: Int) {
         if (prompt.isBlank()) return
-        repo.createScheduledTask(_currentWorkspaceId.value, name, prompt, intervalMinutes)
+        val task = repo.createScheduledTask(_currentWorkspaceId.value, name, prompt, intervalMinutes)
         refreshTasks()
+        viewModelScope.launch(Dispatchers.IO) { runCatching { AutomationScheduler.scheduleTask(context, task) } }
     }
 
     fun setTaskEnabled(id: String, enabled: Boolean) {
         repo.setTaskEnabled(id, enabled)
         refreshTasks()
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { AutomationScheduler.scheduleNext(context, id) }
+        }
     }
 
     fun deleteScheduledTask(id: String) {
         repo.deleteScheduledTask(id)
         refreshTasks()
+        viewModelScope.launch(Dispatchers.IO) { runCatching { AutomationScheduler.cancel(context, id) } }
     }
 
     fun taskRuns(id: String): List<TaskRun> = repo.taskRuns(id)
@@ -2029,48 +2039,19 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     fun scheduledSessionId(id: String): String? = repo.scheduledTasks().firstOrNull { it.id == id }?.sessionId
 
     fun runScheduledTaskNow(id: String) {
-        val task = repo.scheduledTasks().firstOrNull { it.id == id } ?: return
-        viewModelScope.launch(Dispatchers.IO) { executeScheduledTask(task) }
+        viewModelScope.launch(Dispatchers.IO) { executeScheduledTask(id) }
     }
 
     private suspend fun runDueTasks() {
         val now = System.currentTimeMillis()
         val due = repo.scheduledTasks().filter { it.enabled && (it.nextRun ?: Long.MAX_VALUE) <= now }
-        for (t in due) if (t.id !in scheduledRunning) executeScheduledTask(t)
+        for (t in due) executeScheduledTask(t.id)
     }
 
-    private suspend fun executeScheduledTask(task: ScheduledTask) {
-        if (!scheduledRunning.add(task.id)) return
-        val started = System.currentTimeMillis()
-        val wsId = task.workspaceId
-        val dir = File(context.filesDir, "workspaces/$wsId").apply { mkdirs() }
-        val session = repo.newSession(wsId)
-        repo.renameSession(session.id, "⏰ ${task.name}".take(60))
-        repo.addMessage(session.id, "user", task.prompt)
+    private suspend fun executeScheduledTask(taskId: String) {
         try {
-            val cfg = makeConfig(repo.loadSession(session.id), dir, AgentMode.BUILD, maxIterOverride = 25).copy(allowSubagents = false)
-            val answer = engine.runText(
-                cfg = cfg,
-                prompt = task.prompt,
-                sessionId = session.id,
-                onStatus = {},
-                onTrace = {},
-                onSummary = { sum, upto -> repo.setCompaction(session.id, sum, upto) },
-            )
-            repo.addMessage(session.id, "assistant", answer.ifBlank { "(空回复)" })
-            repo.addTaskRun(task.id, started, System.currentTimeMillis(), "ok", answer)
-            repo.updateTaskRun(task.id, started, System.currentTimeMillis() + task.intervalMinutes * 60_000L, session.id)
-            if (!appForeground) repo.setUnread(session.id, true)
-            Notifier.notifyDone(context, session.id, "⏰ ${task.name}", answer)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val msg = e.message ?: e.javaClass.simpleName
-            repo.addTaskRun(task.id, started, System.currentTimeMillis(), "error", msg)
-            repo.updateTaskRun(task.id, started, System.currentTimeMillis() + task.intervalMinutes * 60_000L, session.id)
-            Notifier.notifyError(context, session.id, "⏰ ${task.name}", msg)
+            AutomationRunner.run(context, taskId, markUnread = !appForeground)
         } finally {
-            scheduledRunning.remove(task.id)
             refreshSessions()
             refreshTasks()
         }
@@ -2111,6 +2092,15 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                     if (rel.length < 200) addFile("workspaces/$rel", f)
                 }
             }
+            val attRoot = File(context.filesDir, "attachments")
+            if (attRoot.isDirectory) {
+                attRoot.walkTopDown().forEach { f ->
+                    if (f.isFile) {
+                        val rel = f.relativeTo(attRoot).path.replace('\\', '/')
+                        if (rel.length < 200) addFile("attachments/$rel", f)
+                    }
+                }
+            }
         }
         return out
     }
@@ -2122,6 +2112,38 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.Main) { Storage.shareFile(context, file, "分享数据备份", "application/zip") }
             } catch (e: Exception) {
                 emitEvent("备份失败：${e.message ?: e}")
+            }
+        }
+    }
+
+    /**
+     * Restores a backup ZIP selected from the system picker. Validates and
+     * stages the archive first, then replaces SQLite + workspaces + attachments
+     * and relaunches MainActivity so every ViewModel reads the restored data.
+     */
+    fun restoreBackup(uri: Uri, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (_busy.value) {
+                withContext(Dispatchers.Main) { onResult(false, "当前任务正在运行，请等待结束或停止后再恢复") }
+                return@launch
+            }
+            try {
+                val summary = BackupRestore.restore(context, uri) {
+                    repo.close()
+                    runCatching { AgentRunService.stop(context) }
+                    runCatching { AutomationScheduler.cancelAll(context) }
+                }
+                withContext(Dispatchers.Main) {
+                    onResult(true, "已恢复 ${summary.sessions} 个会话、${summary.workspaceFiles} 个工作区文件，正在重新加载…")
+                    val launch = Intent(context, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    }
+                    runCatching { context.startActivity(launch) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { onResult(false, "恢复失败：${e.message ?: e}") }
             }
         }
     }

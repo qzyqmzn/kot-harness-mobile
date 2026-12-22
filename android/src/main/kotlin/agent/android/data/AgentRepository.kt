@@ -176,6 +176,11 @@ class AgentRepository(private val db: AgentDatabase) {
     private val readable: SQLiteDatabase get() = db.readableDatabase
     private val writable: SQLiteDatabase get() = db.writableDatabase
 
+    /** Close the SQLite helper before replacing the database file during restore. */
+    fun close() {
+        runCatching { db.close() }
+    }
+
     // ---- workspaces ----
 
     fun workspaces(): List<StoredWorkspace> {

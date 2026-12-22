@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.0.1 — 2026-12-22
+
+### 自动化任务后台调度
+- 新增 `AutomationScheduler` / `AutomationWorker`（WorkManager）：为每个启用任务按 `next_run` 调度唯一后台任务，App 进程被杀/退出后仍能唤醒运行；App 启动时自动对齐，暂停/删除会取消对应调度，任务结束后自动安排下一次。
+- 新增 `AutomationRunner`：不依赖 Activity/ViewModel 执行定时任务，自动创建会话并设为 `auto` 权限（危险命令与越界路径仍拒绝）、禁用交互审批/提问卡、写入 `task_runs` 与通知；与 App 内 30 秒检查共用运行去重，防止重复执行。
+- App 存活时仍保留 30 秒精确检查；深度省电/厂商后台限制可能延迟后台触发。
+
+### 数据备份与一键恢复
+- 备份 ZIP 现在包含 `agent.db`、`workspaces/`（排除临时目录）和 `attachments/`。
+- 新增「恢复数据 ZIP」：系统文件选择器 + 二次确认；先在 cache 暂存并校验归档（路径越界、条目数与大小上限、SQLite 头、必要表、schema 版本、`PRAGMA quick_check`），通过后替换数据库/工作区/附件并重启主界面重新加载；恢复不覆盖 API Key 与外观设置。
+
+### 设置与 API Key 修复
+- 修复填写模型 API Key 时首尾空格、回车换行导致保存/连接失败的问题：保存、读取、测试连接/拉取模型、构造请求及模型 id 统一 `trim()`，兼容读取已保存的带空白值。
+- 设置页备份/恢复/诊断按钮改为横向可滚动，更新恢复说明文案。
+
+### 文档与构建
+- README 新增 16 张实机界面截图与界面预览图集；清理 Markdown 文档中的第三方产品参考表述。
+- CI 将 Gradle 堆内存提高到 4g，修复 GitHub runner 上 Debug dex 合并 OOM。
+
 ## v1.0.0 — 2026-12-20
 
 首个开源版本：**KotHarness**（Android 本机 Agent Harness）。

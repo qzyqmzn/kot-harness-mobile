@@ -108,4 +108,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     // Tar extraction for the bundled Ubuntu rootfs (SELinux blocks hardlinks).
     implementation("org.apache.commons:commons-compress:1.27.1")
+    // Background automation: WorkManager runs due scheduled tasks when the
+    // app process/activity is gone and persists across reboots.
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 }

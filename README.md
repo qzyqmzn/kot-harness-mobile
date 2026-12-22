@@ -85,7 +85,7 @@
 ### 模型 Provider
 - **Agent 引擎为 Kotlin 原生自研**：`PhoneAgent.runText` 直接编排流式 LLM 调用、并行工具执行、上下文压缩与恢复；**不使用 Koog 的 `AIAgent` 循环**。Koog 1.4.0 仅作为 OpenAI 兼容 HTTP 客户端、流式帧、消息与工具 schema 的传输层依赖。
 - **DeepSeek 官方 API**（默认）：`https://api.deepseek.com`，内置 `deepseek-flash`（1M 上下文 / 384K 输出 / 视觉 / 思考模式）、`deepseek-v4-pro` 及旧兼容名；支持推理强度（Auto / Off / Low / High / Max）。
-- 内置多个 OpenAI 兼容 Provider（Groq、Cerebras、Together、Moonshot、Z.AI 等），支持 `/models` 拉取与 `models.json` 自定义；API Key 仅保存在 `EncryptedSharedPreferences`。
+- 内置多个 OpenAI 兼容 Provider（Groq、Cerebras、Together、Moonshot、Z.AI 等），支持 `/models` 拉取与 `models.json` 自定义；API Key 仅保存在 `EncryptedSharedPreferences`，保存/读取/测试连接时自动去掉首尾空格、回车和换行。
 
 ### 手机端产品能力
 - 实时过程卡：附件解析、思考 reasoning、工具参数/输出/耗时/失败一屏可见；结束后折叠为「过程 · N 步」可展开查看，支持「翻译思考」。
@@ -96,9 +96,9 @@
 - 会话管理：抽屉搜索（标题 + 消息内容）、全部/未读/待确认/归档筛选、置顶、归档、自建文件夹、多选批量移动/归档/删除。
 - 对话详情页：轨迹 / 文件 / 进度 / 上下文 / 子代理。
 - 工作区文件：预览、**用其他应用打开**、分享、存到下载；图片全屏预览并可保存到相册；本轮交付/改动文件卡片。
-- 多标签**终端**、**后台任务**、**自动化任务**（按间隔运行提示词、历史记录、立即运行）。
+- 多标签**终端**、**后台任务**、**自动化任务**（按间隔运行提示词、历史记录、立即运行；App 存活时每 30 秒检查，进程退出后由 WorkManager 后台调度）。
 - 系统集成：其他 App 分享文本/图片/文件进来 → 新对话；桌面快捷方式「新对话」；快速设置磁贴；完成/出错/等待确认/等待回答通知（点击直达会话，锁屏隐藏内容）。
-- 导出与备份：`/export` 会话日志 ZIP、数据备份 ZIP、复制诊断信息；4 套主题色、4 档字号。
+- 导出与备份：`/export` 会话日志 ZIP、数据备份 ZIP（SQLite + 工作区 + 图片附件）与**一键恢复**（校验归档、路径与 SQLite 完整性后再覆盖，自动重新加载）；复制诊断信息；4 套主题色、4 档字号。
 - 数据全部落本机 SQLite（`agent.db`，v5）：工作区、会话、消息、步骤 parts、用量、待办、权限规则、Agent 预设、自动化任务、长期记忆。
 
 ---
@@ -201,7 +201,7 @@ docs/RELEASE.md            发版与签名说明
 ## 当前范围与限制
 
 - 仅 Android；不做远程主机/SSH、手机操控/无障碍、语音、桌宠、插件市场、内置自更新。
-- 自动化任务当前在 App 进程存活期间调度（未接 WorkManager/AlarmManager 后台唤醒）。
+- 自动化任务由 WorkManager 后台调度（App 进程被杀/重启后仍会触发）；系统深度省电、厂商后台限制或强行停止应用可能让它延迟或暂停，不保证精确准点。
 - 扫描件/图片型 PDF 需要 Agent 在 Ubuntu 中安装 `poppler-utils`/OCR 工具处理；Office 旧格式 `.doc/.ppt` 等由 Agent 用 Linux 工具转换。
 - 暂无 iOS / 鸿蒙版本。
 

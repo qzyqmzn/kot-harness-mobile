@@ -40,12 +40,12 @@ class SettingsStore(context: Context) {
     }
 
     var providerId: String
-        get() = prefs.getString("providerId", "deepseek").orEmpty()
-        set(v) = prefs.edit().putString("providerId", v).apply()
+        get() = prefs.getString("providerId", "deepseek").orEmpty().trim()
+        set(v) = prefs.edit().putString("providerId", v.trim()).apply()
 
     var modelId: String
-        get() = prefs.getString("modelId", "deepseek-flash").orEmpty()
-        set(v) = prefs.edit().putString("modelId", v).apply()
+        get() = prefs.getString("modelId", "deepseek-flash").orEmpty().trim()
+        set(v) = prefs.edit().putString("modelId", v.trim()).apply()
 
     var contextLength: Long
         get() = prefs.getLong("contextLength", 131072)
@@ -83,11 +83,15 @@ class SettingsStore(context: Context) {
         get() = prefs.getFloat("fontScale", 1f).coerceIn(0.8f, 1.5f)
         set(v) = prefs.edit().putFloat("fontScale", v.coerceIn(0.8f, 1.5f)).apply()
 
+    /** API keys copied from consoles often carry leading/trailing spaces or newlines. */
     fun getApiKey(providerId: String): String? =
-        secrets.getString("key_$providerId", null)
+        secrets.getString("key_${providerId.trim()}", null)?.trim()?.takeIf { it.isNotEmpty() }
 
     fun setApiKey(providerId: String, key: String) {
-        secrets.edit().putString("key_$providerId", key).apply()
+        val id = "key_${providerId.trim()}"
+        val clean = key.trim()
+        if (clean.isEmpty()) secrets.edit().remove(id).apply()
+        else secrets.edit().putString(id, clean).apply()
     }
 
     fun hasApiKey(providerId: String): Boolean = !getApiKey(providerId).isNullOrBlank()

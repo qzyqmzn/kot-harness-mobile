@@ -3,8 +3,11 @@ package agent.android.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -83,6 +86,10 @@ fun SettingsScreen(onClose: () -> Unit, vm: AgentViewModel = viewModel()) {
     var testMsg by remember { mutableStateOf("") }
     var testOk by remember { mutableStateOf(true) }
     var confirmClearChats by remember { mutableStateOf(false) }
+    var pendingRestore by remember { mutableStateOf<Uri?>(null) }
+    val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) pendingRestore = uri
+    }
     var showAddRule by remember { mutableStateOf(false) }
     var defaultPerm by remember { mutableStateOf(vm.defaultPermMode()) }
     val models by vm.models.collectAsState()
@@ -273,6 +280,25 @@ fun SettingsScreen(onClose: () -> Unit, vm: AgentViewModel = viewModel()) {
         )
     }
 
+    pendingRestore?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text("恢复数据备份？") },
+            text = {
+                Text("将用备份覆盖当前 SQLite 数据库（会话、消息、步骤、待办、权限规则、自动化任务、记忆）、全部工作区文件与图片附件，无法撤销。API Key 与外观设置保持不变。恢复完成后应用会自动重新加载。")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRestore = null
+                    vm.restoreBackup(uri) { ok, msg ->
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    }
+                }) { Text("覆盖并恢复", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("取消") } },
+        )
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -337,7 +363,7 @@ fun SettingsScreen(onClose: () -> Unit, vm: AgentViewModel = viewModel()) {
                         OutlinedButton(
                             onClick = {
                                 testMsg = ""
-                                vm.refreshModels(provider, apiKey) { ok, msg ->
+                                vm.refreshModels(provider, apiKey.trim()) { ok, msg ->
                                     testOk = ok
                                     testMsg = (if (ok) "✓ " else "✗ ") + msg
                                 }
@@ -431,10 +457,10 @@ fun SettingsScreen(onClose: () -> Unit, vm: AgentViewModel = viewModel()) {
                         onClick = {
                             vm.saveSettings(
                                 provider,
-                                model,
+                                model.trim(),
                                 ctxLen.toLongOrNull() ?: 131072,
                                 systemPrompt,
-                                apiKey,
+                                apiKey.trim(),
                                 temperature,
                                 maxIter.ifBlank { "100" },
                             )
@@ -545,8 +571,9 @@ fun SettingsScreen(onClose: () -> Unit, vm: AgentViewModel = viewModel()) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                         OutlinedButton(onClick = { vm.backupAndShare() }) { Text("备份数据 ZIP") }
+                        OutlinedButton(onClick = { restorePicker.launch(arrayOf("*/*")) }) { Text("恢复数据 ZIP") }
                         OutlinedButton(onClick = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("KotHarness 诊断", vm.diagnosticsText()))
@@ -554,7 +581,7 @@ fun SettingsScreen(onClose: () -> Unit, vm: AgentViewModel = viewModel()) {
                         }) { Text("复制诊断信息") }
                     }
                     Text(
-                        "备份 ZIP 包含 agent.db 与全部工作区文件，可分享保存；恢复时把工作区文件放回即可（当前版本暂不提供一键恢复）。",
+                        "备份 ZIP 包含 agent.db、全部工作区文件与图片附件，可分享保存；点「恢复数据 ZIP」选择备份后会二次确认并覆盖恢复。",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

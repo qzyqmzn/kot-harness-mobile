@@ -119,14 +119,17 @@ android/                   Android App（Jetpack Compose + Material 3）
   - `deepseek-v4-pro`：1M 上下文 / 384K 最大输出 / 思考；
   - 兼容旧名 `deepseek-v4-flash`、`deepseek-v4-flash-vision-exp`。
 - 推理强度：Auto（模型默认）/ Off / Low / High / Max；DeepSeek 官方发送 `reasoning_effort` 或 `thinking: {type: disabled}`，其他 OpenAI 兼容 Provider 忽略该设置。
-- 其他 OpenAI 兼容 Provider（Groq、Cerebras、Together、Moonshot、Z.AI 等）与 `models.json` 自定义模型行；`ProviderRegistry` 负责模型目录、客户端构造与 `/models` 刷新；API Key 仅保存在本机加密区。
+- 其他 OpenAI 兼容 Provider（Groq、Cerebras、Together、Moonshot、Z.AI 等）与 `models.json` 自定义模型行；`ProviderRegistry` 负责模型目录、客户端构造与 `/models` 刷新；API Key 仅保存在本机加密区，读写与测试连接时统一 `trim()`（去掉首尾空格、回车、换行等空白）。
 - Android 端的 Provider 请求基于 Koog 的 `OpenAILLMClient` 传输层；Agent 循环、工具编排、压缩与恢复全部为自研 Kotlin 代码。
 
 ## 9. 自动化、后台任务与通知
 
 - **后台任务**：`Jobs` 进程内注册表 + `job_*` 工具 + `JobsScreen`，可查看输出、停止、清除已结束任务。
-- **自动化任务**：`AutomationScreen` 支持名称/提示词/间隔分钟/启停/立即运行/历史记录；`AgentViewModel` 在 App 进程存活期间每 30 秒检查到期任务，自动新建会话后台运行并通知；当前未接 WorkManager / AlarmManager 持久调度。
+- **自动化任务**：`AutomationScreen` 支持名称/提示词/间隔分钟/启停/立即运行/历史记录。`AgentViewModel` 在 App 进程存活时每 30 秒检查到期任务；同时 `AutomationScheduler` 为每个启用的任务按 `nextRun` 排一个 WorkManager 唯一任务（`AutomationWorker`）。进程被杀或重启后 WorkManager 仍会唤醒并运行：共享 `AutomationRunner` 自动新建会话（`perm_mode=auto`，危险命令仍由 managed deny 拦截）、调用 `PhoneAgent.runText`、写入 `task_runs`/下一轮 `next_run` 并重新调度下一个任务；同一任务用内存集合 + Mutex 去重防重入，且旧任务若已被进程内循环执行会按新 `nextRun` 顺延。App 启动时 `sync()` 对齐所有任务；删除/暂停会取消对应唯一任务。深度省电或强行停止应用可能延迟/暂停后台触发。
 - **通知**：完成、出错、等待审批、等待回答四类，带 `EXTRA_OPEN_SESSION` 点击直达会话，锁屏隐藏敏感内容。
+
+- **备份与恢复**：`exportBackup()` 先 `PRAGMA wal_checkpoint(FULL)`，再把 `agent.db`、`workspaces/`（排除 `.agent-tmp`）与 `attachments/` 打成 ZIP。`BackupRestore` 恢复时先解压到 cache 暂存区并校验：拒绝越界/绝对路径与非法归档条目、限制条目数与总大小（防 zip 炸弹）、检查 SQLite 文件头、必要表（workspaces/sessions/messages）、`user_version` 范围与 `PRAGMA quick_check`；全部通过后经确认关闭数据库与前台服务，替换数据库、工作区和附件目录，重启 `MainActivity`（清空任务栈）让 ViewModel 重新加载。恢复不覆盖 API Key、外观等 SharedPreferences。
+- **模型与 Provider**：内置 DeepSeek 官方 API（`deepseek-flash` / `deepseek-v4-pro` 等）与多种 OpenAI 兼容服务；API Key 使用 `EncryptedSharedPreferences` 保存，读取/保存/测试连接/构造请求时统一 `trim()`，避免粘贴文本首尾的空格、回车与换行导致 401/连接失败；模型 id 同样做 trim。
 
 ## 10. 构建、测试与发版
 
@@ -137,5 +140,5 @@ android/                   Android App（Jetpack Compose + Material 3）
 ## 11. 当前范围与后续方向
 
 - 仅 Android；不做远程/SSH、手机操控/无障碍、语音、桌宠、插件市场、内置自更新、iOS/鸿蒙。
-- 自动化任务在 App 进程被杀后不会自动唤醒；数据一键恢复、英文界面、平板三栏、诊断包/安全模式尚未实现。
+- 自动化任务由 WorkManager 后台调度，但系统深度省电/厂商后台管理或强行停止 App 仍可能延迟、跳过；未实现英文界面、平板三栏、诊断包/安全模式与内置自更新。
 - 旧格式扫描文档（图片型 PDF、`.doc`/`.ppt`）由 Agent 在 Ubuntu 中安装 poppler-utils / OCR / LibreOffice 等工具处理。
