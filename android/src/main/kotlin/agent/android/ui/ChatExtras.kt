@@ -746,6 +746,27 @@ fun TerminalScreen(vm: AgentViewModel, onClose: () -> Unit) {
     }
 }
 
+/** 48dp-touch, 32dp-circle three-dot trigger shared by message and conversation menus. */
+@Composable
+fun DotsMenuButton(contentDescription: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.MoreVert,
+                contentDescription = contentDescription,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 @Composable
 fun MessageMenu(
     isUser: Boolean,
@@ -759,9 +780,7 @@ fun MessageMenu(
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.size(28.dp)) {
-            Icon(Icons.Filled.MoreVert, contentDescription = "消息操作", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        DotsMenuButton(contentDescription = "消息操作", onClick = { open = true })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             val close = { open = false }
             DropdownMenuItem(text = { Text("复制") }, onClick = { close(); onCopy() })

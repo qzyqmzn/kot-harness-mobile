@@ -1045,49 +1045,55 @@ private fun SessionDrawer(
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = if (s.id == currentSessionId) MaterialTheme.colorScheme.primaryContainer else if (isSel) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, top = 2.dp, bottom = 2.dp).combinedClickable(
-                                onClick = {
-                                    if (checked) selected = if (isSel) selected - s.id else selected + s.id
-                                    else onOpen(s.id)
-                                },
-                                onLongClick = { selected = if (isSel) selected - s.id else selected + s.id },
-                            ),
+                            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, top = 2.dp, bottom = 2.dp),
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp, top = 5.dp, bottom = 5.dp, end = 0.dp)) {
-                                if (checked) {
-                                    Icon(if (isSel) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked, contentDescription = "选择", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                }
-                                Column(Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (s.pinned) { Icon(Icons.Filled.PushPin, contentDescription = "置顶", modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary) ; Spacer(Modifier.width(3.dp)) }
-                                        if (s.id == currentSessionId) { Text(s.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)) }
-                                        else Text(s.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                        if (s.unread) { Box(Modifier.padding(start = 4.dp).size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error)) }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(start = 12.dp, top = 3.dp, bottom = 3.dp, end = 4.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f).combinedClickable(
+                                        onClick = {
+                                            if (checked) selected = if (isSel) selected - s.id else selected + s.id
+                                            else onOpen(s.id)
+                                        },
+                                        onLongClick = { selected = if (isSel) selected - s.id else selected + s.id },
+                                    ),
+                                ) {
+                                    if (checked) {
+                                        Icon(if (isSel) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked, contentDescription = "选择", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
                                     }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("${dateFmt.format(Date(s.updatedAt))} · ${s.messageCount} 条" + (if (s.mode == "plan") " · Plan" else "") + (if (s.permMode == "auto") " · 完全权限" else ""), style = MaterialTheme.typography.labelSmall, color = if (s.id == currentSessionId) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        s.pendingKind?.let { pk ->
-                                            Spacer(Modifier.width(5.dp))
-                                            Text(if (pk == "question") "待回答" else "待确认", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.SemiBold)
+                                    Column(Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (s.pinned) { Icon(Icons.Filled.PushPin, contentDescription = "置顶", modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary) ; Spacer(Modifier.width(3.dp)) }
+                                            if (s.id == currentSessionId) { Text(s.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)) }
+                                            else Text(s.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                            if (s.unread) { Box(Modifier.padding(start = 4.dp).size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error)) }
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text("${dateFmt.format(Date(s.updatedAt))} · ${s.messageCount} 条" + (if (s.mode == "plan") " · Plan" else "") + (if (s.permMode == "auto") " · 完全权限" else ""), style = MaterialTheme.typography.labelSmall, color = if (s.id == currentSessionId) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            s.pendingKind?.let { pk ->
+                                                Spacer(Modifier.width(5.dp))
+                                                Text(if (pk == "question") "待回答" else "待确认", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.SemiBold)
+                                            }
                                         }
                                     }
                                 }
-                                if (checked) {
-                                    // selection mode: no per-row menu
-                                } else {
+                                if (!checked) {
                                     var menuOpen by remember(s.id) { mutableStateOf(false) }
                                     Box {
-                                        IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.MoreVert, contentDescription = "对话操作", modifier = Modifier.size(16.dp)) }
+                                        DotsMenuButton(contentDescription = "对话操作", onClick = { menuOpen = true })
                                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            val close = { menuOpen = false }
-                            DropdownMenuItem(text = { Text(if (s.pinned) "取消置顶" else "置顶") }, onClick = { close(); vm.setPinned(s.id, !s.pinned) })
-                            DropdownMenuItem(text = { Text(if (s.archived) "取消归档" else "归档") }, onClick = { close(); vm.setArchived(s.id, !s.archived) })
-                            DropdownMenuItem(text = { Text("移动到文件夹…") }, onClick = { close(); moveTarget = s })
-                            DropdownMenuItem(text = { Text("重命名") }, onClick = { close(); onRename(s) })
-                            if (s.unread) DropdownMenuItem(text = { Text("标为已读") }, onClick = { close(); vm.setUnread(s.id, false) })
-                            DropdownMenuItem(text = { Text("删除") }, onClick = { close(); onDelete(s) })
-                        }
+                                            val close = { menuOpen = false }
+                                            DropdownMenuItem(text = { Text(if (s.pinned) "取消置顶" else "置顶") }, onClick = { close(); vm.setPinned(s.id, !s.pinned) })
+                                            DropdownMenuItem(text = { Text(if (s.archived) "取消归档" else "归档") }, onClick = { close(); vm.setArchived(s.id, !s.archived) })
+                                            DropdownMenuItem(text = { Text("移动到文件夹…") }, onClick = { close(); moveTarget = s })
+                                            DropdownMenuItem(text = { Text("重命名") }, onClick = { close(); onRename(s) })
+                                            if (s.unread) DropdownMenuItem(text = { Text("标为已读") }, onClick = { close(); vm.setUnread(s.id, false) })
+                                            DropdownMenuItem(text = { Text("删除") }, onClick = { close(); onDelete(s) })
+                                        }
                                     }
                                 }
                             }
@@ -1198,7 +1204,7 @@ private fun UserBubble(
             Surface(
                 shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.widthIn(max = 292.dp),
+                modifier = Modifier.widthIn(max = 286.dp),
             ) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (images.isNotEmpty()) {
